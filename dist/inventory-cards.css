@@ -4,13 +4,15 @@
  #records.inventorytable #table table{display:block;width:100%;min-width:0;white-space:normal}
  #records.inventorytable #table thead{display:none}
  #records.inventorytable #table tbody{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:18px;width:100%;box-sizing:border-box}
- #records.inventorytable #table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto auto;gap:12px 10px;align-content:start;min-width:0;padding:18px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,rgba(255,255,255,.065),transparent 42%),var(--deep);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 5px 14px rgba(0,0,0,.13)}
+ #records.inventorytable #table tbody tr{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto auto;gap:12px 10px;align-content:start;min-width:0;padding:18px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,rgba(255,255,255,.065),transparent 42%),var(--deep);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 5px 14px rgba(0,0,0,.13)}
  #records.inventorytable #table tbody tr:hover{background:linear-gradient(145deg,rgba(255,255,255,.085),transparent 45%),var(--deep)}
  #records.inventorytable #table tbody td{display:block;min-width:0!important;max-width:100%;padding:0!important;border:0;text-align:left;white-space:normal!important;overflow-wrap:anywhere;line-height:1.55;font-size:12px}
  #records.inventorytable #table tbody td::before{content:attr(data-label);display:block;color:var(--muted);font-size:9px;letter-spacing:.8px;text-transform:uppercase;margin-bottom:4px}
- #records.inventorytable #table tbody td:nth-child(1){grid-column:2;grid-row:1;color:var(--muted);font-size:10px;text-align:right;align-self:center}
+ #records.inventorytable #table tbody td:nth-child(1){position:absolute;top:3px;left:18px;color:var(--muted);font-size:10px}
  #records.inventorytable #table tbody td:nth-child(1)::before{display:none}
- #records.inventorytable #table tbody td:nth-child(2){grid-column:1;grid-row:1;align-self:center}
+ #records.inventorytable #table tbody td:nth-child(2){grid-column:1/-1;grid-row:1;align-self:center;display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:10px}
+ #records.inventorytable #table tbody td:nth-child(2) .itemrecord-link{margin-inline-end:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
+ #records.inventorytable #table tbody td:nth-child(2) button:has(img){flex:none}
  #records.inventorytable #table tbody td:nth-child(2)::before{display:none}
  #records.inventorytable #table .itemrecord-link{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal;text-decoration:none!important;font-size:13px;font-weight:700;min-height:28px;max-width:100%}
  #records.inventorytable #table tbody td:nth-child(3){grid-column:1/-1;grid-row:2;min-height:62px;padding:0 0 14px!important;margin:0;border-bottom:1px solid var(--line)}
@@ -104,3 +106,43 @@
 
 /* Company logo in the header's existing top-right badge. */
 .headeruser .avatar{background:#fff url('/gigroup-logo.webp') center/contain no-repeat;border:1px solid var(--line);border-radius:9px;font-size:0;color:transparent;width:38px;height:38px;flex-shrink:0}
+
+#itemrecorddialog .item-photo-preview {
+  display:block; width:fit-content; max-width:100%; padding:0; border:0;
+  background:transparent!important; box-shadow:none; cursor:zoom-in; touch-action:manipulation;
+}
+#item-photo-viewer[open] {
+  box-sizing:border-box; width:96vw; max-width:96vw; height:96dvh; max-height:96dvh;
+  margin:auto; padding:12px; display:grid; grid-template-rows:auto minmax(0,1fr); gap:8px;
+  background:#121416; color:#fff;
+}
+#item-photo-viewer::backdrop { background:rgba(0,0,0,.82); }
+#item-photo-viewer button { justify-self:end; }
+#item-photo-viewer img { display:block; width:100%; height:100%; object-fit:contain; }
+
+#mobilenav .sidebar-company-logo {
+  display:block;
+  width:100%;
+  max-width:210px;
+  height:auto;
+  flex:none;
+  align-self:center;
+  margin:0 auto 20px;
+  border-radius:9px;
+  background:white;
+}
+
+#cost-summary:not(:empty){padding:12px 18px;border-bottom:1px solid var(--line)}
+@media screen {
+ #records.inventorytable #table tbody td:nth-child(7),#records.inventorytable #table tbody td:nth-child(8){grid-row:5;font-variant-numeric:tabular-nums}
+ #records.inventorytable #table tbody td:nth-child(8){text-align:right}
+}
+
+#records .item-card-edit {float:right;margin-inline-start:8px}
+@media print { .item-card-edit {display:none!important} }
+
+#labels-dialog{width:min(520px,94vw);max-height:90dvh;overflow:auto}
+#labels-add,.label-selection{display:flex;align-items:end;gap:8px;margin:12px 0}
+#labels-add label,.label-selection>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.label-selection small{display:block}
+.label-selection input{width:65px}

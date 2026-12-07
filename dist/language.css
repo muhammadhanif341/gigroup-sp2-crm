@@ -1,0 +1,19 @@
+[data-language]{white-space:nowrap;font-family:Arial,sans-serif}
+#gate-theme [data-language]{margin-inline-end:6px}
+html[lang=ar] body{font-family:Tahoma,Arial,sans-serif}
+html[lang=ar] :is(.eyebrow,.muted,th,small,button){letter-spacing:normal}
+html[dir=rtl] #mobilenav{left:auto;right:0;border-left:1px solid var(--line);border-right:0}
+html[dir=rtl] main:has(.content){margin-left:0;margin-right:232px}
+html[dir=rtl] :is(th,td,nav button,.applicant-card>button){text-align:start}
+html[dir=rtl] :is(.itemrecord-link,.prefixinput,.code,#item-details-code,#itemrecordtitle,input[type=email],input[type=number]){direction:ltr;unicode-bidi:isolate}
+html[dir=rtl] #records.inventorytable #table tbody td:first-child{left:auto;right:18px}
+html[dir=rtl] #records.inventorytable #table tbody td:nth-child(4)::before{content:'الرصيد الفعلي'}
+html[dir=rtl] #records .item-card-edit{float:left}
+@media(max-width:1100px){html[dir=rtl] main:has(.content){margin-right:204px}}
+@media(max-width:650px){
+ html[dir=rtl] main:has(.content){margin:0}
+ html[dir=rtl] #mobilenav{transform:translateX(100%)}
+ html[dir=rtl] .draweropen #mobilenav{transform:translateX(0)}
+ .headeruser [data-language]{font-size:12px;padding-inline:6px}
+}
+@media print{[data-language]{display:none!important}html[dir=rtl] main:has(.content){margin:0!important}}

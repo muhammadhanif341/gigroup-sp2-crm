@@ -24,3 +24,28 @@ html[data-theme=light]{
  .toolsmenu,.cloudcard{box-shadow:0 10px 36px #28344122}
 }
 }
+body[data-role="storekeeper"] :is(.workspace-tools, #sapcompletebutton, #sappendingexport, #sapgoodsissuereportbutton) {
+  display: none !important;
+}
+
+#cloudgate .auth-text-link {
+  display: block;
+  width: fit-content;
+  margin-inline-start: auto;
+  margin-top: 6px;
+  padding-block: 3px;
+  font-size: 13px;
+  color: #75baff;
+  text-decoration: none;
+}
+[data-theme=light] #cloudgate .auth-text-link { color: #1768ad; }
+#cloudgate .auth-text-link:is(:hover, :focus-visible) { text-decoration: underline; }
+
+.labels-heading {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#labels-resume {position:fixed;inset-inline-end:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:50}
+#labels-resume[hidden],.crmblocked #labels-resume {display:none!important}
+@media print {#labels-resume {display:none!important}}
+
+body.offline-stock-out > :not(#offline-desk):not(#modal):not(#scanner):not(.toast) {display:none!important}
+body.offline-stock-out #offline-desk {display:block!important;max-width:48rem;margin:2rem auto;padding:1rem}
+#offline-queue button {margin-inline-start:.6rem}

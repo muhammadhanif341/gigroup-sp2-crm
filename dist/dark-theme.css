@@ -113,3 +113,32 @@ SOFTWARE.
   }
   #purchase-form .actions { flex-wrap: wrap; }
 }
+
+#purchase-list article.pr-register-card {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#purchase-list .pr-register-card + .pr-register-card { margin-top: 14px; }
+#purchase-list .pr-register-card p { margin: 0; }
+#purchase-list .pr-register-card h3 { display: flex; align-items: center; gap: 10px; }
+#purchase-list .pr-status { font-size: .75em; font-weight: 500; border: 1px solid var(--line); border-radius: 99px; padding: 3px 9px; }
+#purchase-list .pr-register-items { overflow-x: auto; }
+#purchase-list .pr-register-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  overflow-x: auto;
+}
+#purchase-list .pr-register-actions button { width: auto; margin: 0; white-space: nowrap; flex: none; }
+@media (max-width: 600px) {
+  #purchase-list .pr-register-actions { gap: 4px; }
+  #purchase-list .pr-register-actions button { font-size: 12px; padding-inline: 7px; min-height: 40px; }
+  #purchase-list .pr-register-actions button span { display: none; }
+}

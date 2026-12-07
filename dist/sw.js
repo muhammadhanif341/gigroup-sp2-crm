@@ -1,4 +1,26 @@
-const FALLBACK_CACHE='gigroup-offline-v1';
-self.addEventListener('install',event=>{event.waitUntil((async()=>{try{const response=await fetch('/offline.html',{credentials:'same-origin',cache:'reload',redirect:'error'});if(response.ok&&response.headers.get('content-type')?.includes('text/html')){const cache=await caches.open(FALLBACK_CACHE);await cache.put('/offline.html',response)}}catch{}await self.skipWaiting()})())});
-self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('gigroup-offline-')&&name!==FALLBACK_CACHE)await caches.delete(name);await self.clients.claim()})())});
-self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(url.origin!==self.location.origin||event.request.method!=='GET'||event.request.mode!=='navigate')return;event.respondWith((async()=>{try{return await fetch(event.request)}catch{const offline=await caches.match('/offline.html');return offline||new Response('GIGROUP is offline. Reconnect to open your CRM.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})}})())});
+const CACHE='gigroup-offline-stock-out-v1';
+const shell=['/','/offline.html','/theme.js','/theme.css','/dark-theme.css','/language.js','/language.css','/print-header.js','/print-header.css','/inventory-cards.css','/xlsx.full.min.js','/jsQR.js','/qr-generator.js','/inventory-labels.js','/item-photos.js','/sap-completion.js','/pwa.js','/purchase-requests.js','/offline-stock-out.js','/cloud.js'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll(shell.map(path=>new Request(path,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  for(const key of await caches.keys())if(key.startsWith('gigroup-offline-') && key!==CACHE)await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+  const req=event.request,url=new URL(req.url);
+  if(req.method!=='GET'||url.origin!==self.location.origin)return;
+  const path=url.pathname==='/index.html'?'/':url.pathname;
+  if(!shell.includes(path))return;
+  event.respondWith((async()=>{
+    try{
+      const res=await fetch(req);
+      if(res.ok&&!url.search){const cache=await caches.open(CACHE);await cache.put(path,res.clone())}
+      return res;
+    }catch{
+      return (await caches.match(path))||Response.error();
+    }
+  })());
+});

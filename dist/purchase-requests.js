@@ -1,11 +1,26 @@
 let purchaseListVersion = 0;
 let purchasePrintRows = new Map();
-function purchaseItemsTable(row) {
-  const rows=(row.lines || [row]).map(line=>{
+let selectedPurchases=new Set();
+let purchaseSelectionOwner='';
+function purchaseItemsTable(request,combined=false) {
+  const requests=combined?request:[request];
+  let serial=0;
+  const rows=requests.flatMap(row=>(row.lines || [row]).map(line=>{
     const master=db.items.find(item=>item.id===line.item);
-    return `<tr><td>${esc(master ? master.id+' — '+master.name : line.item)}</td><td>${esc(line.qty)}</td><td>${esc(line.uom)}</td><td>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
-  });
-  return `<table><thead><tr><th>Item code / description</th><th>Quantity</th><th>Unit</th><th>Production line</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    const code=master?.id || (/^R-SP2\S+$/i.test(line.item) ? line.item : '');
+    const description=master?.name || (code ? '' : line.item);
+    const requestCells=combined?`<td>PR-${esc(row.number)}</td><td>${esc(row.requester)}</td>`:'';
+    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td><td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
+  }));
+  const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description','Quantity','Unit','Production line'];
+  return `<table class="purchase-items${combined?' combined-items':''}"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+function syncPurchaseSelection(){
+  const list=$('purchase-list'), all=list.querySelector('[data-all-pr]');
+  if(!all)return;
+  all.checked=selectedPurchases.size===purchasePrintRows.size;
+  all.indeterminate=selectedPurchases.size>0 && !all.checked;
+  for(const button of list.querySelectorAll('[data-batch-pr]'))button.disabled=!selectedPurchases.size;
 }
 async function loadPurchases(quiet=false) {
   const version = ++purchaseListVersion;
@@ -16,23 +31,45 @@ async function loadPurchases(quiet=false) {
     if (version !== purchaseListVersion || page !== 'Purchase Requests') return;
     purchasePrintRows=new Map(requests.map(row=>[row.id,row]));
     const canReview = ['admin','manager'].includes(crmUser.role);
-    list.innerHTML = requests.map(row => `<article class="member">
-      <h3>PR-${esc(row.number)} · ${esc(row.status)}</h3>
+    if(purchaseSelectionOwner!==crmUser.id)selectedPurchases.clear();
+    purchaseSelectionOwner=crmUser.id;
+    for(const id of selectedPurchases)if(!purchasePrintRows.has(id))selectedPurchases.delete(id);
+    const toolbar=requests.length?`<div class="pr-register-actions pr-selection"><label><input type="checkbox" data-all-pr> <span>Select all</span></label><button type="button" data-batch-pr="view">View selected</button><button type="button" data-batch-pr="print">Print selected</button></div>`:'';
+    list.innerHTML = toolbar + (requests.map(row => `<article class="member pr-register-card">
+      <h3><label class="pr-select"><input type="checkbox" data-select-pr="${esc(row.id)}" ${selectedPurchases.has(row.id)?'checked':''}> PR-${esc(row.number)}</label> <span class="pr-status">${esc(row.status)}</span></h3>
       ${row.production_line ? `<p>Production line: ${esc(row.production_line)}</p>` : ''}
-      ${purchaseItemsTable(row)}
-      <p>${esc(row.reason)}</p><small>Requested by ${esc(row.requester)} · ${esc(new Date(row.created_at).toLocaleDateString())}</small>
-      <button type="button" data-print-pr="${esc(row.id)}">Print / Save PDF</button>
-      ${row.reviewer ? `<p>Reviewed by ${esc(row.reviewer)} · ${esc(new Date(row.reviewed_at).toLocaleDateString())}</p>` : ''}
-      ${canReview && row.status==='Pending' ? `<p><button data-id="${esc(row.id)}" data-decision="Approved">Approve</button> <button data-id="${esc(row.id)}" data-decision="Rejected">Reject</button></p>` : ''}
-    </article>`).join('') || '<p>No purchase requests yet.</p>';
+      <div class="pr-register-items">${purchaseItemsTable(row)}</div>
+      ${row.reason ? `<p><strong>Reason</strong> · ${esc(row.reason)}</p>` : ''}
+      <small>Requested by ${esc(row.requester)} · ${esc(new Date(row.created_at).toLocaleDateString())}</small>
+      ${row.reviewer ? `<small>Reviewed by ${esc(row.reviewer)} · ${esc(new Date(row.reviewed_at).toLocaleDateString())}</small>` : ''}
+      <footer class="pr-register-actions">
+        ${crmUser.role==='purchaser' ? `<button type="button" data-view-pr="${esc(row.id)}">View</button>` : ''}
+        <button type="button" data-print-pr="${esc(row.id)}" aria-label="Print / Save PDF">Print<span> / Save PDF</span></button>
+        ${row.status==='Pending' && (canReview || row.requester_id===crmUser.id) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
+        ${canReview && row.status==='Pending' ? `<button type="button" data-id="${esc(row.id)}" data-decision="Approved">Approve</button><button type="button" data-id="${esc(row.id)}" data-decision="Rejected">Reject</button>` : ''}
+        ${canReview || (row.requester_id===crmUser.id && row.status==='Pending') ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
+      </footer>
+    </article>`).join('') || '<p>No purchase requests yet.</p>');
+    syncPurchaseSelection();
   } catch (error) { if(version===purchaseListVersion) list.textContent=error.message; }
 }
-function newPurchase() {
+function newPurchase(row=null) {
   const form=$('purchase-form');
   form.reset();
   $('purchase-lines').replaceChildren();
   resetPurchaseDraft();
-  form.dataset.id=crypto.randomUUID();
+  form.dataset.id=row ? row.id : crypto.randomUUID();
+  form.dataset.revision=row ? String(row.edit_revision ?? 0) : '';
+  form.querySelector('h2').textContent=row ? 'Edit purchase request · PR-'+row.number : 'New purchase request';
+  form.querySelector('[type=submit]').textContent=row ? 'Save changes' : 'Submit request';
+  if(row) {
+    form.elements.reason.value=row.reason;
+    for(const line of row.lines || [row]) {
+      const item=db.items.find(i=>i.id===line.item);
+      $('purchase-lines').append(purchaseCard({code:item?.id,label:item?.name || line.item,
+        qty:Number(line.qty),uom:line.uom,production_line:line.production_line || row.production_line || ''}));
+    }
+  }
   $('purchase-error').textContent='';
   $('purchase-items').innerHTML=db.items.map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
   $('purchase-dialog').showModal();
@@ -158,26 +195,69 @@ $('purchase-form').onsubmit=async event=>{
     if(!form.elements.reason.reportValidity()) return;
     const lines=entries.map(line=>({item:line.code || line.label,qty:line.qty,uom:line.uom,production_line:line.production_line}));
     const body={id:form.dataset.id,reason:form.elements.reason.value,lines};
-    await crmRequest('purchase-requests',{method:'POST',body:JSON.stringify(body)});
+    const editing=form.dataset.revision!=='';
+    if(editing) body.revision=Number(form.dataset.revision);
+    await crmRequest('purchase-requests',{method:editing?'PUT':'POST',body:JSON.stringify(body)});
     $('purchase-dialog').close();
     await loadPurchases();
   } catch(error){$('purchase-error').textContent=error.message}
   finally {button.disabled=false}
 };
+$('purchase-list').onchange=event=>{
+  const input=event.target;
+  if(input.matches('[data-all-pr]')){
+    selectedPurchases=input.checked?new Set(purchasePrintRows.keys()):new Set();
+    for(const box of $('purchase-list').querySelectorAll('[data-select-pr]'))box.checked=input.checked;
+  }else if(input.matches('[data-select-pr]')){
+    if(input.checked)selectedPurchases.add(input.dataset.selectPr);
+    else selectedPurchases.delete(input.dataset.selectPr);
+  }else return;
+  syncPurchaseSelection();
+};
 $('purchase-list').onclick=async event=>{
+  const batch=event.target.closest('[data-batch-pr]');
+  if(batch){
+    const rows=[...purchasePrintRows.values()].filter(row=>selectedPurchases.has(row.id));
+    if(rows.length)printPurchase(rows,batch.dataset.batchPr==='view');
+    return;
+  }
+  const edit=event.target.closest('button[data-edit-pr]');
+  if(edit){
+    const row=purchasePrintRows.get(edit.dataset.editPr);
+    if(row) newPurchase(row);
+    return;
+  }
+  const remove=event.target.closest('button[data-delete-pr]');
+  if(remove){
+    const row=purchasePrintRows.get(remove.dataset.deletePr);
+    if(!row || !window.confirm(document.documentElement.lang==='ar'?'حذف طلب الشراء PR-'+row.number+' وجميع أصنافه من السجل؟':'Delete PR-'+row.number+' ('+row.status+') and all its items from the register?')) return;
+    remove.disabled=true;
+    try {
+      await crmRequest('purchase-requests',{method:'DELETE',body:JSON.stringify({id:row.id})});
+      toast('PR-'+row.number+' removed from the register.');
+    } catch(error){toast(error.message)}
+    await loadPurchases();
+    return;
+  }
+  const view=event.target.closest('button[data-view-pr]');
+  if(view){printPurchase(purchasePrintRows.get(view.dataset.viewPr),true);return}
   const print=event.target.closest('button[data-print-pr]');
   if(print){printPurchase(purchasePrintRows.get(print.dataset.printPr));return}
   const button=event.target.closest('button[data-decision]');
-  if(!button || !window.confirm(button.textContent+' this purchase request?')) return;
+  if(!button || !window.confirm((document.documentElement.lang==='ar'?button.textContent+' طلب الشراء هذا؟':button.textContent+' this purchase request?'))) return;
   button.disabled=true;
   try {
-    await crmRequest('purchase-requests',{method:'PATCH',body:JSON.stringify({id:button.dataset.id,status:button.dataset.decision})});
+    await crmRequest('purchase-requests',{method:'PATCH',body:JSON.stringify({id:button.dataset.id,status:button.dataset.decision,revision:purchasePrintRows.get(button.dataset.id)?.edit_revision ?? 0})});
   } catch(error){toast(error.message)}
   await loadPurchases();
 };
 
-function printPurchase(row) {
-  if (!row) return;
+function printPurchase(request, preview=false) {
+  if (!request) return;
+  const combined=Array.isArray(request);
+  const row=combined?request[0]:request;
+  const title=combined?'Combined Purchase Requests':'Purchase Request';
+  const filename=combined?'Purchase-requests':'PR-'+row.number;
   const sheet = window.open('', '_blank');
   if (!sheet) { toast('Allow pop-ups to print this request.'); return; }
   sheet.opener = null;
@@ -190,14 +270,77 @@ function printPurchase(row) {
     ['Reason for purchase', row.reason]
   ];
   if (row.reviewer) fields.push(['Reviewed by', row.reviewer], ['Review date', date(row.reviewed_at)]);
-  sheet.document.write(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Purchase Request PR-${esc(row.number)}</title>
-    <style>@page{size:A4;margin:18mm}body{max-width:760px;margin:30px auto;padding:0 16px;color:#192830;font:15px/1.6 Arial,sans-serif}h1{margin:4px 0 24px}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #ccd3d6;padding:10px;overflow-wrap:anywhere}th{width:35%}td{white-space:pre-wrap}footer{margin-top:48px}@media print{body{margin:0;padding:0}button{display:none}}</style>
-    <strong>GIGROUP STORE DESK</strong><h1>Purchase Request</h1>
-    <table>${fields.map(([label,value])=>`<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('')}</table>
-    ${purchaseItemsTable(row)}
-    <footer>Handed to purchaser ____________________ &nbsp; Date ______________</footer>
-    <p><button onclick="window.print()">Print / Save PDF</button></p></html>`);
+  sheet.document.open();
+  sheet.document.write(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(combined?title:filename)}</title>
+    <style>@page{size:A4;margin:18mm}body{max-width:760px;margin:30px auto;padding:0 16px;color:#192830;font:15px/1.6 Arial,sans-serif}h1{margin:4px 0 24px}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #ccd3d6;padding:10px;overflow-wrap:anywhere}.request-summary th{width:35%}td{white-space:pre-wrap}footer{margin-top:48px}@media print{body{margin:0;padding:0}button{display:none}}</style>
+    <link rel="stylesheet" href="${location.origin}/print-header.css"><body><div id="pr-document" dir="${document.documentElement.dir==='rtl'?'rtl':'ltr'}">${companyPrintHeader(title)}
+    ${combined?'':`<table class="request-summary">${fields.map(([label,value])=>`<tr><th>${esc(label)}</th><td ${label==='Status' || label==='Production line'?'data-term':''}>${esc(value)}</td></tr>`).join('')}</table>`}
+    ${purchaseItemsTable(request,combined)}
+    <footer>Handed to purchaser ____________________ &nbsp; Date ______________</footer></div>
+    <p><button disabled onclick="window.print()">Print / Save PDF</button></p></html>`);
+  sheet.addEventListener('load', async () => {
+    const doc=sheet.document;
+    const button=doc.querySelector('button');
+    try {
+      if (!doc.querySelector('link[rel=stylesheet]').sheet) throw Error('Styles unavailable');
+      await Promise.all(Array.from(doc.images, image=>image.decode()));
+      await doc.fonts.ready;
+    } catch {
+      button.parentElement.textContent='Print layout could not load. Close this tab and select Print again.';
+      return;
+    }
+    if (sheet.closed) return;
+    button.disabled=false;
+    sheet.focus();
+    if(preview){
+      try { await showPurchasePdf(sheet,filename); }
+      catch { if(!sheet.closed)button.parentElement.prepend(doc.createTextNode(doc.documentElement.lang==='ar'?'تعذرت معاينة PDF. ':'PDF preview unavailable. ')); }
+    }else sheet.print();
+  }, {once:true});
+  window.applyCrmLanguage?.(sheet.document);
   sheet.document.close();
-  sheet.focus();
-  sheet.print();
+}
+
+async function showPurchasePdf(sheet,filename){
+  const doc=sheet.document;
+  await new Promise((resolve,reject)=>{
+    const script=doc.createElement('script');
+    script.onload=resolve;
+    script.onerror=reject;
+    script.src=location.origin+'/html2pdf.bundle.min.js';
+    doc.head.append(script);
+  });
+  const source=doc.getElementById('pr-document');
+
+  const worker=sheet.html2pdf().set({
+    margin:18, jsPDF:{unit:'mm',format:'a4'}, html2canvas:{scale:1.6,backgroundColor:'#ffffff'},
+    pagebreak:{avoid:['tr','.company-print-header']}
+  }).from(source).toPdf();
+  const blob=await worker.outputPdf('blob');
+  if(sheet.closed)return;
+  const url=sheet.URL.createObjectURL(blob);
+  const download=doc.createElement('a');
+  download.href=url;
+  download.download=filename+'.pdf';
+  download.textContent=doc.documentElement.lang==='ar'?'تنزيل PDF':'Download PDF';
+  const canvas=await worker.get('canvas');
+  const pageSize=await worker.get('pageSize');
+  const pageHeight=Math.floor(canvas.width*pageSize.inner.ratio);
+  const pages=doc.createDocumentFragment();
+  for(let top=0;top<canvas.height;top+=pageHeight){
+    const page=doc.createElement('canvas');
+    page.width=canvas.width;
+    page.height=pageHeight;
+    const context=page.getContext('2d');
+    context.fillStyle='#fff';
+    context.fillRect(0,0,page.width,page.height);
+    const height=Math.min(pageHeight,canvas.height-top);
+    context.drawImage(canvas,0,top,page.width,height,0,0,page.width,height);
+    page.setAttribute('role','img');
+    page.setAttribute('aria-label',filename+' · '+(1+top/pageHeight));
+    page.style.cssText='display:block;width:100%;height:auto;background:white;box-sizing:border-box;padding:8.57%;margin:8px 0';
+    pages.append(page);
+  }
+  doc.body.style.cssText='box-sizing:border-box;max-width:860px;margin:0 auto;padding:8px;background:#eee';
+  doc.body.replaceChildren(download,pages);
 }
