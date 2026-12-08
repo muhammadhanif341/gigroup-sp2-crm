@@ -18,10 +18,11 @@ function refresh() {
     h('div', {class:'expense-content'}, [
       entries.length ? h(Donut, {
         values:entries.map(g => g.value), labels:entries.map(g => g.name),
-        centerTitle:ar ? 'الإجمالي' : 'Total', centerSubtitle:currency.format(total),
+        centerTitle:new Intl.NumberFormat(ar ? 'ar-SA' : 'en-SA', {notation:'compact', maximumFractionDigits:1}).format(total),
+        centerSubtitle:ar ? 'الإجمالي · ر.س' : 'Total · SAR',
         textColor:'var(--text, currentColor)', mutedColor:'var(--muted, currentColor)',
-        fontFamily:'inherit', roundCaps:false, gap:0, legend:'right', legendValue:'both',
-        valuePrefix:'SAR ', titleSize:22, chartSize:186, legendSize:13,
+        fontFamily:'inherit', roundCaps:false, gap:1.6, hoverGrow:11, thickness:31, glow:document.documentElement.dataset.theme === 'dark', legend:'right', legendValue:'both',
+        valuePrefix:'SAR ', titleSize:29, chartSize:210, legendSize:13,
         animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches
       }) : h('p', {}, ar ? 'لا توجد تكلفة صرف مسجلة لعرضها.' : 'No Stock Out expense to display.'),
       entries.length ? h('p', {class:'expense-total'}, (ar ? 'إجمالي الصرف المسعّر · ' : 'Total priced issues · ')+currency.format(total)) : null,
@@ -31,5 +32,5 @@ function refresh() {
   ]), panel);
 }
 window.renderDepartmentExpense = refresh;
-new MutationObserver(refresh).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
+new MutationObserver(refresh).observe(document.documentElement, {attributes:true, attributeFilter:['lang','data-theme']});
 refresh();
