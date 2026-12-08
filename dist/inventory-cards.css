@@ -141,8 +141,17 @@
 #records .item-card-edit {float:right;margin-inline-start:8px}
 @media print { .item-card-edit {display:none!important} }
 
-#labels-dialog{width:min(520px,94vw);max-height:90dvh;overflow:auto}
+#labels-dialog{width:min(980px,94vw);max-height:90dvh;overflow:auto}
 #labels-add,.label-selection{display:flex;align-items:end;gap:8px;margin:12px 0}
 #labels-add label,.label-selection>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .label-selection small{display:block}
 .label-selection input{width:65px}
+
+.labels-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.82fr);gap:20px;align-items:start}
+.labels-preview{min-width:0}
+.labels-preview h3{margin:0 0 8px}
+#labels-paper{position:relative;width:100%;aspect-ratio:210/297;background:white;overflow:hidden;border:1px solid #bbc2c8}
+#labels-frame{position:absolute;left:0;top:0;width:210mm;height:297mm;max-width:none;border:0;transform-origin:top left;pointer-events:none}
+.labels-pages{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+@media(min-width:761px){.labels-editor{max-height:60dvh;overflow:auto}}
+@media(max-width:760px){.labels-layout{grid-template-columns:minmax(0,1fr)}}
