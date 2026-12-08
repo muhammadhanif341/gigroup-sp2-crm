@@ -3,6 +3,7 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Machine category|فئة الماكينة
 Arabic description (optional)|الوصف العربي (اختياري)
 Quantities shown are issued under this SAP document only.|تشمل الكميات المعروضة المواد المصروفة بموجب مستند SAP هذا فقط.
 Download a copy of company records. Replacement restore is disabled to preserve shared history.|نزّل نسخة من سجلات الشركة. الاستبدال الكامل معطّل للحفاظ على السجل المشترك.

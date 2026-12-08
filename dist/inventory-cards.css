@@ -134,8 +134,9 @@
 
 #cost-summary:not(:empty){padding:12px 18px;border-bottom:1px solid var(--line)}
 @media screen {
- #records.inventorytable #table tbody td:nth-child(7),#records.inventorytable #table tbody td:nth-child(8){grid-row:5;font-variant-numeric:tabular-nums}
- #records.inventorytable #table tbody td:nth-child(8){text-align:right}
+ #records.inventorytable #table tbody td:nth-child(8),#records.inventorytable #table tbody td:nth-child(9){grid-row:6;font-variant-numeric:tabular-nums}
+ #records.inventorytable #table tbody td:nth-child(9){text-align:right}
+ #records.inventorytable #table tbody td.machine-category{grid-row:5;grid-column:1/-1}
 }
 
 #records .item-card-edit {float:right;margin-inline-start:8px}
