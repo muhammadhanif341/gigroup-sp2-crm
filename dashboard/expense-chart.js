@@ -1,0 +1,35 @@
+import { h, render } from 'preact';
+import Donut from './colorful-interactive-donut.js';
+import { departmentExpenses } from './expense-data.js';
+
+const panel = document.getElementById('department-expense');
+function refresh() {
+  panel.hidden = page !== 'Dashboard' || !canSeePrices();
+  if (panel.hidden) { render(null, panel); return; }
+  const ar = document.documentElement.lang === 'ar';
+  const { entries, missing, total } = departmentExpenses(db.tx, db.departments || departmentMaster,
+    ar ? 'قسم غير محدد' : 'Unassigned department');
+  const currency = new Intl.NumberFormat(ar ? 'ar-SA' : 'en-SA', { style:'currency', currency:'SAR' });
+  render(h('div', {}, [
+    h('div', { class:'panelhead' }, [
+      h('h2', {}, ar ? 'تكلفة الصرف حسب القسم' : 'Stock Out cost by department'),
+      h('span', {class:'muted'}, ar ? 'كل الفترات' : 'All time')
+    ]),
+    h('div', {class:'expense-content'}, [
+      entries.length ? h(Donut, {
+        values:entries.map(g => g.value), labels:entries.map(g => g.name),
+        centerTitle:ar ? 'الإجمالي' : 'Total', centerSubtitle:currency.format(total),
+        textColor:'var(--text, currentColor)', mutedColor:'var(--muted, currentColor)',
+        fontFamily:'inherit', roundCaps:false, gap:0, legend:'right', legendValue:'both',
+        valuePrefix:'SAR ', titleSize:22, chartSize:186, legendSize:13,
+        animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      }) : h('p', {}, ar ? 'لا توجد تكلفة صرف مسجلة لعرضها.' : 'No Stock Out expense to display.'),
+      entries.length ? h('p', {class:'expense-total'}, (ar ? 'إجمالي الصرف المسعّر · ' : 'Total priced issues · ')+currency.format(total)) : null,
+      missing ? h('p', {class:'muted'}, ar ? `حركات صرف بدون سعر مستبعدة من الإجمالي: ${missing}` :
+        `${missing} Stock Out ${missing === 1 ? 'entry has' : 'entries have'} no recorded issue cost and are excluded from the total.`) : null
+    ])
+  ]), panel);
+}
+window.renderDepartmentExpense = refresh;
+new MutationObserver(refresh).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
+refresh();

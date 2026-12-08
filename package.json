@@ -4,7 +4,7 @@
   "private": true,
   "description": "GIGROUP single-company inventory CRM browser preview",
   "scripts": {
-    "prebuild": "node scripts/receipt-item.mjs && node scripts/default-out-status.mjs && cp node_modules/html2pdf.js/dist/html2pdf.bundle.min.js node_modules/html2pdf.js/dist/html2pdf.bundle.min.js.LICENSE.txt dist/",
+    "prebuild": "esbuild dashboard/expense-chart.js --bundle --minify --outfile=dist/department-expense.js && node scripts/receipt-item.mjs && node scripts/default-out-status.mjs && cp node_modules/html2pdf.js/dist/html2pdf.bundle.min.js node_modules/html2pdf.js/dist/html2pdf.bundle.min.js.LICENSE.txt dist/",
     "build": "node scripts/check.mjs && node --test scripts/*.test.mjs",
     "test": "npm run build",
     "test:server": "node --test scripts/server.test.mjs"
@@ -15,7 +15,11 @@
   "dependencies": {
     "better-auth": "1.7.24",
     "html2pdf.js": "0.12.1",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "preact": "^10.29.8"
   },
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "^0.27.7"
+  }
 }

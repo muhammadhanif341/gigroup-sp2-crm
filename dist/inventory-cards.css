@@ -155,3 +155,11 @@
 .labels-pages{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
 @media(min-width:761px){.labels-editor{max-height:60dvh;overflow:auto}}
 @media(max-width:760px){.labels-layout{grid-template-columns:minmax(0,1fr)}}
+#department-expense{margin:0 0 22px}
+#department-expense[hidden]{display:none}
+.expense-content{padding:16px clamp(12px,3vw,32px)}
+.expense-content>div{flex-wrap:wrap}
+.expense-content>div>div:nth-child(2){flex:1;min-width:min(280px,100%)!important}
+.expense-content>div>div:nth-child(2)>div{flex-wrap:wrap}
+.expense-content>div>div:nth-child(2) span{white-space:normal!important;overflow-wrap:anywhere}
+.expense-total{font-weight:600}
