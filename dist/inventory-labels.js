@@ -1,9 +1,12 @@
+let nextLabelPrintOrder=0;
+
 function openLabelSheet(code) {
   const options=$('labels-options');
   options.innerHTML=db.items.map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
   const resume=$('labels-resume');
   if(resume.hidden){
     $('labels-lines').replaceChildren();
+    nextLabelPrintOrder=0;
     $('labels-error').textContent='';
     $('labels-item').value='';
   }
@@ -27,14 +30,18 @@ function addLabelItem(input) {
   if(!item){$('labels-error').textContent='Choose an inventory item from the suggestions.';return;}
   const lines=$('labels-lines');
   const existing=Array.from(lines.children).find(row=>row.dataset.code===item.id);
-  if(existing){existing.querySelector('input').stepUp();}
+  if(existing){
+    existing.querySelector('input').stepUp();
+    lines.prepend(existing);
+  }
   else {
     const row=document.createElement('div');
     row.className='label-selection';
     row.dataset.code=item.id;
+    row.dataset.printOrder=nextLabelPrintOrder++;
     row.innerHTML=`<div><strong>${esc(item.id)}</strong><small>${esc(item.name)}</small></div><label>Copies<input type="number" min="1" max="999" step="1" required value="1"></label><button type="button">Remove</button>`;
     row.querySelector('button').onclick=()=>row.remove();
-    lines.append(row);
+    lines.prepend(row);
   }
   $('labels-item').value='';
   $('labels-error').textContent='';
@@ -44,7 +51,9 @@ $('labels-add').onsubmit=event=>{event.preventDefault();addLabelItem($('labels-i
 
 function printLabelSheet() {
   const labels=[];
-  for(const row of $('labels-lines').children){
+  const rows=Array.from($('labels-lines').children);
+  rows.sort((a,b)=>Number(a.dataset.printOrder)-Number(b.dataset.printOrder));
+  for(const row of rows){
     const count=row.querySelector('input');
     if(!count.reportValidity())return;
     const item=db.items.find(i=>i.id===row.dataset.code);
