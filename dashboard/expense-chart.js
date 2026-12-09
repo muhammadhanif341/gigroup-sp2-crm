@@ -3,8 +3,16 @@ import Donut from './colorful-interactive-donut.js';
 import { departmentExpenses } from './expense-data.js';
 
 const panel = document.getElementById('department-expense');
+const movement = document.getElementById('chart').closest('.panel');
+const topRow = movement.parentElement;
+const lowStock = document.getElementById('lowstocknotice');
 function refresh() {
   panel.hidden = page !== 'Dashboard' || !canSeePrices();
+  const upperChart = panel.hidden ? movement : panel;
+  if (topRow.firstElementChild !== upperChart) {
+    topRow.prepend(upperChart);
+    lowStock.after(panel.hidden ? panel : movement);
+  }
   if (panel.hidden) { render(null, panel); return; }
   const ar = document.documentElement.lang === 'ar';
   const { entries, missing, total } = departmentExpenses(db.tx, db.departments || departmentMaster,
