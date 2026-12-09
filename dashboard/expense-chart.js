@@ -1,10 +1,13 @@
 import { h, render } from 'preact';
+import {MovementValueChart} from './movement-value.js';
 import Donut from './colorful-interactive-donut.js';
 import { departmentExpenses } from './expense-data.js';
 
 const panel = document.getElementById('department-expense');
 const movement = document.getElementById('chart').closest('.panel');
 const topRow = movement.parentElement;
+const valueChart = document.createElement('div');
+movement.append(valueChart);
 const lowStock = document.getElementById('lowstocknotice');
 function refresh() {
   panel.hidden = page !== 'Dashboard' || !canSeePrices();
@@ -13,8 +16,10 @@ function refresh() {
     topRow.prepend(upperChart);
     lowStock.after(panel.hidden ? panel : movement);
   }
-  if (panel.hidden) { render(null, panel); return; }
+  movement.classList.toggle('show-movement-value', !panel.hidden);
   const ar = document.documentElement.lang === 'ar';
+  render(panel.hidden ? null : h(MovementValueChart,{transactions:db.tx,ar}),valueChart);
+  if (panel.hidden) { render(null, panel); return; }
   const { entries, missing, total } = departmentExpenses(db.tx, db.departments || departmentMaster,
     ar ? 'قسم غير محدد' : 'Unassigned department');
   const currency = new Intl.NumberFormat(ar ? 'ar-SA' : 'en-SA', { style:'currency', currency:'SAR' });
