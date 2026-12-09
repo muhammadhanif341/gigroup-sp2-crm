@@ -30,13 +30,14 @@ test('unknown opening price, explicit zero, empty balance and new purchase',()=>
   s=post(s,'in',4,0);
   assert.equal(s.items[0].avgCost,0);
 });
-test('opening SAP cost covers current balance without repricing historical issues',()=>{
+test('opening SAP cost fills unpriced issues and preserves their rate after later receipts',()=>{
   let s=post(initial(4),'out',1);
   assert.throws(()=>apply(s,n=>n.items[0].basisCost=35,'storekeeper'));
   s=apply(s,n=>n.items[0].basisCost=35);
   assert.equal(s.items[0].avgCost,35);
-  assert.equal(s.tx[0].issueUnitCost,undefined);
-  s=post(s,'out',1);assert.equal(s.tx[0].issueUnitCost,35);
+  assert.equal(s.tx[0].issueUnitCost,35);
+  s=post(s,'in',3,50);assert.equal(s.tx[1].issueUnitCost,35);
+  s=post(s,'out',1);assert.equal(s.tx[0].issueUnitCost,42.5);
 });
 test('receipt price correction and cancellation preserve later issue cost',()=>{
   let s=post(initial(10,20),'in',10,30);s=post(s,'out',2);
@@ -48,7 +49,7 @@ test('pricing a previously unpriced receipt recovers its remaining average',()=>
   let s=post(initial(0),'in',5);s=post(s,'out',2);
   s=apply(s,n=>n.tx[1].invoicePrice=80);
   assert.equal(s.items[0].avgCost,80);
-  assert.equal(s.tx[0].issueUnitCost,undefined);
+  assert.equal(s.tx[0].issueUnitCost,80);
 });
 test('editing one receipt cannot price an unknown opening balance',()=>{
   let s=post(initial(4),'in',2);s=apply(s,n=>n.tx[0].invoicePrice=50);

@@ -3,7 +3,7 @@ import { purchaseRequests } from '../lib/purchase-requests.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { backend, member, limit, requestHeaders } from '../lib/backend.mjs';
 import { previewHistoryStock, applyHistoryStock } from '../lib/history-stock.mjs';
-import { applyCosting, recoverMissingAverages, visibleState, restorePrivateCosts } from '../lib/costing.mjs';
+import { applyCosting, recoverMissingCosts, visibleState, restorePrivateCosts } from '../lib/costing.mjs';
 import { appendStockOut, validateState, validateTransition } from '../lib/state.mjs';
 function error(message, status=400) { const e=Error(message); e.status=status; throw e; }
 const employeeRoles=['manager','storekeeper','applicant','purchaser'];
@@ -144,7 +144,7 @@ export default async function handler(req,res) {
     if(action==='state' && req.method==='GET') {
       const {rows}=await pool.query('SELECT revision,data FROM crm_state WHERE id=1');
       if(url.searchParams.get('revision')===String(rows[0].revision)) return json(res,200,{revision:rows[0].revision,unchanged:true});
-      recoverMissingAverages(rows[0].data);
+      recoverMissingCosts(rows[0].data);
       return json(res,200,{revision:rows[0].revision,data:visibleState(rows[0].data,user.role)});
     }
     if(action==='stock-out' && req.method==='POST'){
@@ -186,7 +186,7 @@ export default async function handler(req,res) {
         await c.query('BEGIN');
         const {rows}=await c.query('SELECT revision,data FROM crm_state WHERE id=1 FOR UPDATE');
         if(rows[0].revision!==body.revision) error('Another device saved newer records. Reload the current data and retry your entry.',409);
-        recoverMissingAverages(rows[0].data);
+        recoverMissingCosts(rows[0].data);
         validateState(body.data);
         restorePrivateCosts(rows[0].data,body.data,user.role);
         validateTransition(rows[0].data,body.data,user.role,body.kind);
