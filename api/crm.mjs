@@ -1,3 +1,4 @@
+import { correctGoodsIssue } from '../lib/sap-correction.mjs';
 import { saveItemPhoto } from '../lib/item-photos.mjs';
 import { purchaseRequests } from '../lib/purchase-requests.mjs';
 import { timingSafeEqual } from 'node:crypto';
@@ -67,6 +68,22 @@ export default async function handler(req,res) {
       if(!rows.length) error('Photo not found.',404);
       res.setHeader('Content-Type','image/jpeg');
       return res.status(200).send(rows[0].bytes);
+    }
+    if(action==='sap-correction' && req.method==='POST'){
+      if(user.role!=='admin') error('Administrator access required.',403);
+      const c=await pool.connect();
+      try {
+        await c.query('BEGIN');
+        const {rows:[current]}=await c.query('SELECT revision,data FROM crm_state WHERE id=1 FOR UPDATE');
+        if(current.revision!==body.revision) error('Company records changed. Reopen the report and review the document.',409);
+        correctGoodsIssue(current.data,body,user.id);
+        validateState(current.data);
+        const {rows:[saved]}=await c.query('UPDATE crm_state SET data=$1,revision=revision+1,updated_at=now() WHERE id=1 RETURNING revision',[JSON.stringify(current.data)]);
+        await c.query('INSERT INTO crm_audit(user_id,kind,revision) VALUES($1,$2,$3)',[user.id,'sap-correction',saved.revision]);
+        await c.query('COMMIT');
+        recoverMissingCosts(current.data);
+        return json(res,200,{revision:saved.revision,data:current.data});
+      } catch(e){await c.query('ROLLBACK');throw e} finally{c.release()}
     }
     if(action==='history-stock') {
       if(user.role!=='admin') error('Administrator access required.',403);

@@ -3,6 +3,10 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Correct posting details|تصحيح بيانات الترحيل
+Reason for correction|سبب التصحيح
+Save correction|حفظ التصحيح
+SAP posting details corrected.|تم تصحيح بيانات الترحيل.
 Machine category|فئة الماكينة
 Arabic description (optional)|الوصف العربي (اختياري)
 Quantities shown are issued under this SAP document only.|تشمل الكميات المعروضة المواد المصروفة بموجب مستند SAP هذا فقط.

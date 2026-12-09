@@ -50,8 +50,34 @@ function openSAPGoodsIssueReport(){
  let dialog=$('sapgoodsissuereport');
  if(!dialog){
   dialog=document.createElement('dialog');dialog.id='sapgoodsissuereport';dialog.setAttribute('aria-label','SAP Goods Issue report');dialog.style.cssText='width:min(1200px,96vw);max-height:92vh';
-  dialog.innerHTML='<h2>SAP Goods Issue report</h2><label for="sapreportdocument">SAP Goods Issue document number</label><select id="sapreportdocument"></select><p id="sapreportmessage" role="status"></p><div id="sapreportpreview" style="overflow:auto;max-height:55vh"></div><div class="actions"><button type="button" id="sapreportclose">Close</button><button type="button" class="primary" id="sapreportprint">Print / Save PDF</button></div>';
+  dialog.innerHTML='<h2>SAP Goods Issue report</h2><label for="sapreportdocument">SAP Goods Issue document number</label><select id="sapreportdocument"></select><p id="sapreportmessage" role="status"></p><div id="sapreportpreview" style="overflow:auto;max-height:55vh"></div><div class="actions"><button type="button" id="sapcorrect" hidden>Correct posting details</button><button type="button" id="sapreportclose">Close</button><button type="button" class="primary" id="sapreportprint">Print / Save PDF</button></div>';
   document.body.appendChild(dialog);
+  dialog.insertAdjacentHTML('beforeend','<form id="sapcorrectform" hidden><label>SAP Goods Issue document number<input name="document" required maxlength="100"></label><label>SAP posting date<input type="date" name="postingDate"></label><label>Reason for correction<input name="reason" required maxlength="500"></label><div class="actions"><button type="button" id="sapcorrectcancel">Cancel</button><button type="submit" class="primary">Save correction</button></div></form>');
+  const form=$('sapcorrectform');
+  $('sapcorrectcancel').onclick=()=>{form.hidden=true};
+  $('sapcorrect').onclick=()=>{
+    const original=$('sapreportdocument').value;
+    const dates=new Set(sapGoodsIssueRows(db,original).map(r=>r.postingDate));
+    form.elements.document.value=$('sapreportdocument').selectedOptions[0].textContent;
+    form.elements.postingDate.value=dates.size===1?[...dates][0]:'';
+    form.elements.reason.value='';
+    form.dataset.revision=crmRevision;
+    form.hidden=false;form.elements.document.focus();
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(crmBusy || !crmReady)return;
+    const input=Object.fromEntries(new FormData(form));
+    crmBusy=true;
+    const submit=form.querySelector('[type=submit]');submit.disabled=true;
+    try{
+      const saved=await crmRequest('sap-correction',{method:'POST',body:JSON.stringify({...input,original:$('sapreportdocument').value,revision:Number(form.dataset.revision)})});
+      db=saved.data;crmConfirmed=structuredClone(db);crmRevision=saved.revision;render();
+      dialog.close();openSAPGoodsIssueReport();$('sapreportdocument').value=sapDocumentKey(input.document);
+      renderSAPGoodsIssueReport();toast('SAP posting details corrected.');
+    }catch(e){$('sapreportmessage').textContent=e.message}
+    finally{crmBusy=false;submit.disabled=false}
+  };
   $('sapreportdocument').onchange=renderSAPGoodsIssueReport;
   $('sapreportclose').onclick=()=>dialog.close();
   $('sapreportprint').onclick=printSAPGoodsIssueReport;
@@ -63,6 +89,8 @@ function openSAPGoodsIssueReport(){
 }
 function renderSAPGoodsIssueReport(){
  const number=$('sapreportdocument').value,rows=sapGoodsIssueRows(db,number);
+ $('sapcorrectform').hidden=true;
+ $('sapcorrect').hidden=!rows.length || document.body.dataset.role!=='admin';
  $('sapreportprint').disabled=!rows.length;
  $('sapreportmessage').textContent=number?(rows.length?`${rows.length} SAP posting rows. Physical stock stays unchanged.`:'No recorded SAP postings found for this document.'):'Select a saved document number. Imports without a document number cannot be listed here.';
  $('sapreportpreview').innerHTML=rows.length?sapGoodsIssueMarkup(number,rows):'';
