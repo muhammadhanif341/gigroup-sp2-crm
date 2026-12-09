@@ -19,21 +19,29 @@ function makeSAPDrafts(database,rows){
 async function prepareSAPMatches(){const generation=++sapCompletionGeneration;sapCompletionPlan=null;sapCompletionDrafts=[];sapCompletionSignature='';$('applysapcompletion').disabled=true;$('sapcompletionerrors').textContent='';$('sapcompletionmatches').innerHTML='';const mapping=Object.fromEntries(sapCompletionFields.map(([k])=>[k,$('sapmap-'+k).value]));if(['item','qty','uom','department_id','applicant_name'].some(k=>mapping[k]==='')){$('sapcompletionsummary').textContent='Map the five required columns to continue.';return}const selected=Object.values(mapping).filter(v=>v!=='');if(new Set(selected).size!==selected.length){$('sapcompletionsummary').textContent='Map each column only once.';return}const parsed=parseSAPRows(sapCompletionRows,mapping);if(parsed.errors.length){$('sapcompletionerrors').textContent=parsed.errors.slice(0,50).join('\n');return}const canonical=JSON.stringify(parsed.rows.map(r=>[r.item,r.department_id.toUpperCase(),r.uom.toUpperCase(),r.qty,r.entry_id,sapApplicantKey(r.applicant_name)]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical));if(generation!==sapCompletionGeneration)return;sapCompletionSignature=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');sapCompletionDrafts=makeSAPDrafts(db,parsed.rows);renderSAPMatches();refreshSAPCompletion()}
 function renderSAPMatches(){$('sapcompletionmatches').innerHTML=sapCompletionDrafts.map((row,index)=>{const candidates=sapCandidates(db,row);return `<section style="padding:14px;margin:12px 0;border:1px solid #dce5e7;border-radius:9px"><strong>File row ${row.row}: ${esc(row.item)} · SAP issued ${row.qty} ${esc(row.uom)} · ${esc(row.department_id)} · ${esc(row.applicant_name)}</strong><p class="importhelp">${esc(row.description)}<br>${candidates.length===1?'One pending match suggested. Confirm the entry below.':candidates.length>1?'Multiple exact matches: the oldest unused entry is suggested. Review the selected entry before applying.':'No matching pending entry. No new Stock Out will be created.'}</p>${candidates.map(tx=>`<label style="padding:9px;background:#24282d;color:#e5edf5;border-radius:5px;display:flex;justify-content:space-between;gap:12px;align-items:center"><span>${esc(tx.date)} · ${esc(tx.person||'')} · Applicant: ${esc(tx.applicant_name||'')} · ${esc(tx.production_line||'')}<br>Entry QTY ${tx.qty} · SAP issued ${sapIssuedQuantity(tx)} · Remaining ${sapRemainingQuantity(tx)}<br><small>${esc(tx.id)}</small></span><input aria-label="SAP issued quantity for file row ${row.row}, entry ${esc(tx.id)}" type="number" min="0" max="${sapRemainingQuantity(tx)}" step="any" style="width:130px" value="${row.allocations[tx.id]||0}" data-row="${index}" data-entry="${esc(tx.id)}" oninput="setSAPAllocation(this)"></label>`).join('')}</section>`}).join('')}
 function setSAPAllocation(input){const row=sapCompletionDrafts[Number(input.dataset.row)];if(!row)return;row.allocations[input.dataset.entry]=input.value===''?0:Number(input.value);refreshSAPCompletion()}
-function buildSAPCompletionPlan(database,drafts,batchKey){const result={errors:[],changes:[],complete:0,partial:0,alreadyApplied:false};if((database.sapCompletionBatches||[]).some(b=>b.key===batchKey)){result.alreadyApplied=true;return result}const totals=new Map();for(const row of drafts){let assigned=0;for(const [id,value]of Object.entries(row.allocations)){const qty=Number(value);if(!Number.isFinite(qty)||qty<0){result.errors.push('File row '+row.row+': invalid allocation.');continue}if(qty===0)continue;if(Math.abs(qty-row.qty)>1e-8){result.errors.push('File row '+row.row+': select one exact-quantity matching entry.');continue}const tx=database.tx.find(t=>t.id===id);if(!tx||!sapCandidates(database,row).some(t=>t.id===id)){result.errors.push('File row '+row.row+': selected entry is no longer a matching Pending entry.');continue}assigned=stockNumber(assigned+qty);totals.set(id,stockNumber((totals.get(id)||0)+qty))}if(Math.abs(assigned-row.qty)>1e-8)result.errors.push('File row '+row.row+': allocate exactly '+row.qty+' '+row.uom+' to matching entries; currently '+assigned+'.')}for(const [id,amount]of totals){const tx=database.tx.find(t=>t.id===id),remaining=sapRemainingQuantity(tx);if(amount>remaining+1e-8){result.errors.push(tx.item+': allocation exceeds remaining quantity '+remaining+'.');continue}const issued=stockNumber(sapIssuedQuantity(tx)+amount),status=stockNumber(tx.qty-issued)===0?'Complete':'Partial';result.changes.push({id,amount,issued,status,sourceRows:drafts.filter(r=>(r.allocations[id]||0)>0).map(r=>r.row)});result[status==='Complete'?'complete':'partial']++}if(!drafts.length)result.errors.push('No Goods Issue rows found.');return result}
+function buildSAPCompletionPlan(database,drafts,batchKey){const result={errors:[],changes:[],complete:0,partial:0,alreadyApplied:false};if((database.sapCompletionBatches||[]).some(b=>b.key===batchKey||(b.document&&'GI:'+sapDocumentKey(b.document)===batchKey))){result.alreadyApplied=true;return result}const totals=new Map();for(const row of drafts){let assigned=0;for(const [id,value]of Object.entries(row.allocations)){const qty=Number(value);if(!Number.isFinite(qty)||qty<0){result.errors.push('File row '+row.row+': invalid allocation.');continue}if(qty===0)continue;if(Math.abs(qty-row.qty)>1e-8){result.errors.push('File row '+row.row+': select one exact-quantity matching entry.');continue}const tx=database.tx.find(t=>t.id===id);if(!tx||!sapCandidates(database,row).some(t=>t.id===id)){result.errors.push('File row '+row.row+': selected entry is no longer a matching Pending entry.');continue}assigned=stockNumber(assigned+qty);totals.set(id,stockNumber((totals.get(id)||0)+qty))}if(Math.abs(assigned-row.qty)>1e-8)result.errors.push('File row '+row.row+': allocate exactly '+row.qty+' '+row.uom+' to matching entries; currently '+assigned+'.')}for(const [id,amount]of totals){const tx=database.tx.find(t=>t.id===id),remaining=sapRemainingQuantity(tx);if(amount>remaining+1e-8){result.errors.push(tx.item+': allocation exceeds remaining quantity '+remaining+'.');continue}const issued=stockNumber(sapIssuedQuantity(tx)+amount),status=stockNumber(tx.qty-issued)===0?'Complete':'Partial';result.changes.push({id,amount,issued,status,sourceRows:drafts.filter(r=>(r.allocations[id]||0)>0).map(r=>r.row)});result[status==='Complete'?'complete':'partial']++}if(!drafts.length)result.errors.push('No Goods Issue rows found.');return result}
 function refreshSAPCompletion(){sapCompletionPlan=null;$('applysapcompletion').disabled=true;if(!sapCompletionDrafts.length||!sapCompletionSignature)return;const reference=$('sapdocumentref').value.trim(),key=reference?'GI:'+reference.toUpperCase():'CONTENTS:'+sapCompletionSignature,plan=buildSAPCompletionPlan(db,sapCompletionDrafts,key);$('sapcompletionerrors').textContent=plan.errors.slice(0,50).join('\n');$('sapcompletionsummary').textContent=plan.alreadyApplied?'This Goods Issue batch was already applied. Nothing will be changed.':`${plan.complete} entries → Complete · ${plan.partial} → Partial · ${plan.errors.length} errors. Physical stock stays unchanged. Remaining Pending entries stay Pending.`;if(!plan.alreadyApplied&&!plan.errors.length&&plan.changes.length){plan.snapshot=JSON.stringify(db);plan.key=key;plan.reference=reference;plan.postingDate=$('sappostingdate').value;plan.signature=sapCompletionSignature;plan.filename=sapCompletionFile;sapCompletionPlan=plan;$('applysapcompletion').disabled=false}}
-function applySAPCompletionPlan(database,plan,at=new Date().toISOString()){if(plan.alreadyApplied||plan.errors.length||!plan.changes.length)throw Error('There is no valid completion plan to apply.');if((database.sapCompletionBatches||[]).some(b=>b.key===plan.key))throw Error('This Goods Issue batch was already applied.');const next=structuredClone(database);for(const change of plan.changes){const tx=next.tx.find(t=>t.id===change.id);if(!tx||tx.cancelledAt||change.amount>sapRemainingQuantity(tx)+1e-8)throw Error('The selected pending entries changed. Refresh matching first.');const before=transactionSnapshot(tx);tx.sapIssuedQty=change.issued;tx.status=change.status;tx.sapPostings=tx.sapPostings||[];tx.sapPostings.push({batchKey:plan.key,document:plan.reference,postingDate:plan.postingDate,qty:change.amount,sourceFile:plan.filename,sourceRows:change.sourceRows,recordedAt:at});tx.audit=tx.audit||[];tx.audit.push({action:'sap-complete',at,reason:'SAP Goods Issue '+(plan.reference||plan.filename),before,after:transactionSnapshot(tx)})}next.sapCompletionBatches=next.sapCompletionBatches||[];next.sapCompletionBatches.push({key:plan.key,signature:plan.signature,document:plan.reference,postingDate:plan.postingDate,sourceFile:plan.filename,at,changes:plan.changes});return next}
+function applySAPCompletionPlan(database,plan,at=new Date().toISOString()){if(plan.alreadyApplied||plan.errors.length||!plan.changes.length)throw Error('There is no valid completion plan to apply.');if((database.sapCompletionBatches||[]).some(b=>b.key===plan.key||(b.document&&'GI:'+sapDocumentKey(b.document)===plan.key)))throw Error('This Goods Issue batch was already applied.');const next=structuredClone(database);for(const change of plan.changes){const tx=next.tx.find(t=>t.id===change.id);if(!tx||tx.cancelledAt||change.amount>sapRemainingQuantity(tx)+1e-8)throw Error('The selected pending entries changed. Refresh matching first.');const before=transactionSnapshot(tx);tx.sapIssuedQty=change.issued;tx.status=change.status;tx.sapPostings=tx.sapPostings||[];tx.sapPostings.push({batchKey:plan.key,document:plan.reference,postingDate:plan.postingDate,qty:change.amount,sourceFile:plan.filename,sourceRows:change.sourceRows,recordedAt:at});tx.audit=tx.audit||[];tx.audit.push({action:'sap-complete',at,reason:'SAP Goods Issue '+(plan.reference||plan.filename),before,after:transactionSnapshot(tx)})}next.sapCompletionBatches=next.sapCompletionBatches||[];next.sapCompletionBatches.push({key:plan.key,signature:plan.signature,document:plan.reference,postingDate:plan.postingDate,sourceFile:plan.filename,at,changes:plan.changes});return next}
 async function applySAPCompletion(){if(!sapCompletionPlan)return;if(JSON.stringify(db)!==sapCompletionPlan.snapshot){sapCompletionPlan=null;$('applysapcompletion').disabled=true;$('sapcompletionmessage').textContent='CRM data changed. Refresh this page and upload the completion file again.';return}try{const next=applySAPCompletionPlan(db,sapCompletionPlan);await cloudSave(next);const message=`SAP posting recorded: ${sapCompletionPlan.complete} Complete, ${sapCompletionPlan.partial} Partial. Physical stock unchanged.`;sapCompletionPlan=null;$('sapcompletiondialog').close();go('Stock Out');toast(message)}catch(e){$('sapcompletionmessage').textContent='Nothing applied: '+e.message}}
 function exportSAPPending(){const rows=db.tx.filter(t=>t.type==='out'&&!t.cancelledAt&&sapRemainingQuantity(t)>0),headers=['Sr #','Item No.','Description','Quantity','UOM','Dept ID','Dept Desc','Prod Line','Receiver Name','Applicant Name','Date','Status','CRM Entry ID'],cell=value=>{let s=String(value??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'},data=rows.map((t,index)=>[serial(index),t.item,t.description||'',sapRemainingQuantity(t),t.uom,t.department_id,t.dept,t.production_line,t.person,t.applicant_name,t.date,t.status||'Pending',t.id]),blob=new Blob(['\uFEFF'+[headers,...data].map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GIGROUP-SAP-Pending.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 
 // Read-only Goods Issue reports, sourced from recorded SAP postings.
 function sapDocumentKey(value){return String(value||'').trim().toUpperCase()}
-function sapGoodsIssueRows(database,documentNumber){
+function sapReportSelection(){
+ const option=$('sapreportdocument').selectedOptions[0];
+ if(option?.dataset.batchKey)return {batchKey:option.dataset.batchKey};
+ if(option?.dataset.entryId)return {manual:{entryId:option.dataset.entryId,index:Number(option.dataset.index)}};
+ return {};
+}
+function sapGoodsIssueRows(database,documentNumber,selection={}){
  const key=sapDocumentKey(documentNumber),rows=[];
- if(!key)return rows;
+ if(!key&&!selection.batchKey&&!selection.manual)return rows;
  for(const tx of database.tx||[]){
   if(tx.type!=='out')continue;
   const item=(database.items||[]).find(i=>i.id===tx.item)||{};
-  for(const posting of tx.sapPostings||[]){
+  for(const [index,posting] of (tx.sapPostings||[]).entries()){
+   if(selection.batchKey && posting.batchKey!==selection.batchKey)continue;
+   if(selection.manual && (tx.id!==selection.manual.entryId || index!==selection.manual.index || posting.source!=='manual'))continue;
    if(sapDocumentKey(posting.document)!==key||!Number.isFinite(Number(posting.qty))||Number(posting.qty)<=0)continue;
    rows.push({item:tx.item,description:tx.description||item.name||'',qty:Number(posting.qty),uom:tx.uom||item.uom||'',department:tx.department_id||'',dept:tx.dept||'',line:tx.production_line||'',receiver:tx.person||'',applicant:tx.applicant_name||'',date:tx.date||'',postingDate:posting.postingDate||'',status:tx.status||'',entryId:tx.id});
   }
@@ -57,8 +65,8 @@ function openSAPGoodsIssueReport(){
   $('sapcorrectcancel').onclick=()=>{form.hidden=true};
   $('sapcorrect').onclick=()=>{
     const original=$('sapreportdocument').value;
-    const dates=new Set(sapGoodsIssueRows(db,original).map(r=>r.postingDate));
-    form.elements.document.value=$('sapreportdocument').selectedOptions[0].textContent;
+    const dates=new Set(sapGoodsIssueRows(db,original,sapReportSelection()).map(r=>r.postingDate));
+    form.elements.document.value=original ? $('sapreportdocument').selectedOptions[0].textContent : '';
     form.elements.postingDate.value=dates.size===1?[...dates][0]:'';
     form.elements.reason.value='';
     form.dataset.revision=crmRevision;
@@ -71,7 +79,7 @@ function openSAPGoodsIssueReport(){
     crmBusy=true;
     const submit=form.querySelector('[type=submit]');submit.disabled=true;
     try{
-      const saved=await crmRequest('sap-correction',{method:'POST',body:JSON.stringify({...input,original:$('sapreportdocument').value,revision:Number(form.dataset.revision)})});
+      const saved=await crmRequest('sap-correction',{method:'POST',body:JSON.stringify({...input,...sapReportSelection(),original:$('sapreportdocument').value,revision:Number(form.dataset.revision)})});
       db=saved.data;crmConfirmed=structuredClone(db);crmRevision=saved.revision;render();
       dialog.close();openSAPGoodsIssueReport();$('sapreportdocument').value=sapDocumentKey(input.document);
       renderSAPGoodsIssueReport();toast('SAP posting details corrected.');
@@ -85,15 +93,29 @@ function openSAPGoodsIssueReport(){
  const documents=new Map();
  for(const tx of db.tx||[])for(const posting of tx.sapPostings||[]){const key=sapDocumentKey(posting.document);if(key)documents.set(key,String(posting.document).trim())}
  $('sapreportdocument').innerHTML='<option value="">Select document number</option>'+[...documents].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})).map(([key,label])=>`<option value="${sapReportEscape(key)}">${sapReportEscape(label)}</option>`).join('');
+ if(document.body.dataset.role==='admin'){
+   const select=$('sapreportdocument');
+   const missing=document.documentElement.lang==='ar'?'رقم المستند مفقود':'Missing document number';
+   const add=(label,at,identity)=>{
+     const option=new Option(missing+' · '+label+' · '+new Date(at).toLocaleString(),'');
+     Object.assign(option.dataset,identity);select.append(option);
+   };
+   for(const b of [...(db.sapCompletionBatches||[])].reverse()){
+     if(!sapDocumentKey(b.document)&&b.key?.startsWith('CONTENTS:'))add(b.sourceFile||'SAP import',b.at,{batchKey:b.key});
+   }
+   for(const tx of db.tx||[])for(const [index,p] of (tx.sapPostings||[]).entries()){
+     if(tx.type==='out'&&p.source==='manual'&&!sapDocumentKey(p.document))add(tx.item+' · '+p.qty+' '+(tx.uom||''),p.recordedAt,{entryId:tx.id,index});
+   }
+ }
  renderSAPGoodsIssueReport();dialog.showModal();
 }
 function renderSAPGoodsIssueReport(){
- const number=$('sapreportdocument').value,rows=sapGoodsIssueRows(db,number);
+ const number=$('sapreportdocument').value,rows=sapGoodsIssueRows(db,number,sapReportSelection());
  $('sapcorrectform').hidden=true;
  $('sapcorrect').hidden=!rows.length || document.body.dataset.role!=='admin';
- $('sapreportprint').disabled=!rows.length;
- $('sapreportmessage').textContent=number?(rows.length?`${rows.length} SAP posting rows. Physical stock stays unchanged.`:'No recorded SAP postings found for this document.'):'Select a saved document number. Imports without a document number cannot be listed here.';
- $('sapreportpreview').innerHTML=rows.length?sapGoodsIssueMarkup(number,rows):'';
+ $('sapreportprint').disabled=!number||!rows.length;
+ $('sapreportmessage').textContent=(number||rows.length)?(rows.length?`${rows.length} SAP posting rows. Physical stock stays unchanged.`:'No recorded SAP postings found for this document.'):'Select a saved Goods Issue.';
+ $('sapreportpreview').innerHTML=rows.length?sapGoodsIssueMarkup(number||'—',rows):'';
 }
 function printSAPGoodsIssueReport(){
  const number=$('sapreportdocument').value,rows=sapGoodsIssueRows(db,number);if(!rows.length)return;

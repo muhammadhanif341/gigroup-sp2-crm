@@ -30,3 +30,18 @@ test('reject duplicate reference and invalid date, allow date-only correction',(
   const data=fixture();correctGoodsIssue(data,{...input,document:'123'},'admin-id');
   assert.equal(data.tx[0].sapPostings[0].postingDate,input.postingDate);
 });
+test('assign a missing document only to the selected import or manual posting',()=>{
+ const data=fixture();
+ const batches=['a','b'].map(id=>({key:'CONTENTS:'+id,document:''}));
+ data.sapCompletionBatches=batches;
+ const posts=batches.map(b=>({...posting(''),batchKey:b.key}));
+ const manual={source:'manual',qty:1};
+ data.tx[0].id='tx1';data.tx[0].sapPostings=[...posts,manual];
+ correctGoodsIssue(data,{...input,original:'',batchKey:batches[0].key},'admin');
+ assert.deepEqual(posts.map(p=>p.document),['00124','']);
+ assert.deepEqual(batches.map(b=>b.document),['00124','']);
+ assert.equal(batches[0].key,'CONTENTS:a');
+ assert.throws(()=>correctGoodsIssue(data,{...input,original:'',batchKey:batches[0].key},'admin'));
+ correctGoodsIssue(data,{...input,original:'',document:'890',manual:{entryId:'tx1',index:2}},'admin');
+ assert.equal(manual.document,'890');assert.equal(posts[1].document,'');
+});
