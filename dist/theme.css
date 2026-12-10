@@ -85,7 +85,17 @@ body.offline-stock-out #offline-desk {display:block!important;max-width:48rem;ma
   background: currentColor;
   vertical-align: .08em;
 }
+@media screen {
+  #purchase-list .pr-awaiting-purchase {
+    display: inline-block;
+    background-color: #ffe4a6;
+    border-color: #aa711b;
+    color: #452900;
+  }
+}
 @media screen and (prefers-reduced-motion: no-preference) {
-  .pr-awaiting-purchase::before { animation: pr-purchase-pulse 1.8s ease-in-out infinite; }
-  @keyframes pr-purchase-pulse { 50% { opacity: .2; } }
+  #purchase-list .pr-awaiting-purchase { animation: pr-purchase-pulse 2s ease-in-out infinite; }
+  @keyframes pr-purchase-pulse {
+    50% { background-color: #81500e; border-color: #e9af53; color: #fff; }
+  }
 }
