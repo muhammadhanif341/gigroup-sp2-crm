@@ -12,19 +12,19 @@ test('only confirmed handovers reduce the purchasing remainder',async()=>{
  const post=(index,qty,revision=row.edit_revision,role='storekeeper')=>recordPrIssue(client,{id:'keeper',role},
    {id:row.id,index,revision},{item:row.lines[index].item,qty,person:'Receiver'},{uom:'Pcs'});
  await assert.rejects(post(0,4,3,'admin'));await post(0,4);await assert.rejects(post(0,4,3));
- await assert.rejects(post(0,7));await post(1,2);
+ await post(1,3);assert.deepEqual(row.store_issued,[4,3]);await assert.rejects(post(1,1));
  assert.deepEqual(purchaserCopy(row).lines,[{item:'A',qty:6,uom:'Pcs'}]);
- await post(0,6);assert.equal(row.store_stage,'fulfilled');assert.equal(purchaserCopy(row),null);
+ await post(0,7);assert.deepEqual(row.store_issued,[11,3]);assert.equal(row.store_stage,'fulfilled');assert.equal(purchaserCopy(row),null);
 });
 
 test('link a past issue once while preserving quantities and historical details',async()=>{
  const {linkExistingPrIssue}=await import('../lib/pr-fulfillment.mjs');
  const row={id:'pr',number:7,requester:'Applicant',store_stage:'store',store_issued:[],edit_revision:0,lines:[{item:'A',qty:10,uom:'Pcs'}]};
- const issue={id:'tx',type:'out',item:'A',qty:4,uom:'Pcs',person:'Receiver',note:'Original',applicant_name:'Original applicant'};
+ const issue={id:'tx',type:'out',item:'A',qty:12,uom:'Pcs',person:'Receiver',note:'Original',applicant_name:'Original applicant'};
  const original={...issue},item={qty:0,uom:'Pcs'};
  const client={async query(sql,args){if(sql.startsWith('SELECT'))return {rows:[row]};row.store_issued=JSON.parse(args[2]);row.edit_revision++}};
  const link=()=>linkExistingPrIssue(client,{role:'storekeeper',id:'k'},{id:'pr',index:0,revision:row.edit_revision},issue,item);
  await link();await assert.rejects(link);
- assert.equal(item.qty,0);assert.deepEqual(row.store_issued,[4]);assert.equal(purchaserCopy(row).lines[0].qty,6);
+ assert.equal(item.qty,0);assert.deepEqual(row.store_issued,[12]);assert.equal(purchaserCopy(row),null);
  const {prLine,...after}=issue;assert.deepEqual(after,original);assert.equal(prLine.number,7);
 });

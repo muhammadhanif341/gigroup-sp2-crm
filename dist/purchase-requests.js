@@ -26,7 +26,7 @@ async function openStoreQueue(){
            form.dataset.prLine=JSON.stringify({id:row.id,index,revision:row.edit_revision});
            $('formtitle').textContent='Stock Out · PR-'+row.number;
            $('f-applicant_name').value=row.requester;$('f-applicant_name').readOnly=true;
-           $('f-qty').max=Math.min(available,left);$('f-qty').value='';
+           $('f-qty').max=available;$('f-qty').value='';
            $('f-item-suffix').readOnly=true;
            const wanted=line.production_line||row.production_line;
            const deps=departmentMaster.filter(d=>d.active!==false && d.lines.includes(wanted));
@@ -35,7 +35,7 @@ async function openStoreQueue(){
          card.append(btn);
        }
        const link=document.createElement('button');link.type='button';link.textContent='Link existing Stock Out';
-       link.onclick=()=>{link.hidden=true;selectPastIssue(card,row,line,index,left,item)};
+       link.onclick=()=>{link.hidden=true;selectPastIssue(card,row,line,index,item)};
        card.append(link);
        group.append(card);
      });
@@ -44,14 +44,14 @@ async function openStoreQueue(){
    if(!requests.length)list.textContent='No purchase requests waiting for store issue.';
  }catch(e){if(version===queueVersion)list.textContent=e.message}
 }
-function selectPastIssue(card,row,line,index,left,item){
+function selectPastIssue(card,row,line,index,item){
  const revision=crmRevision;
  const choices=db.tx.filter(t=>t.type==='out' && !t.prLine && !t.cancelledAt && t.affectsStock!==false &&
-   t.item===line.item && t.qty>0 && t.qty<=left && t.person?.trim() &&
+   t.item===line.item && t.qty>0 && t.person?.trim() &&
    (t.uom||item?.uom||'').toLowerCase()===line.uom.toLowerCase());
  const message=document.createElement('p');message.setAttribute('role','status');
  card.append(message);
- if(!choices.length){message.textContent='No matching unlinked Stock Out within the remaining quantity.';return}
+ if(!choices.length){message.textContent='No matching unlinked Stock Out.';return}
  const select=document.createElement('select');
  select.setAttribute('aria-label','Select existing Stock Out');
  select.add(new Option('Select existing Stock Out',''));
@@ -78,7 +78,7 @@ function selectPastIssue(card,row,line,index,left,item){
  };
  card.append(select,save);
 }
-function remainingPR(row,line,index){return Number((Number(line.qty)-(row.store_issued?.[index]||0)).toFixed(8))}
+function remainingPR(row,line,index){return Math.max(0,Number((Number(line.qty)-(row.store_issued?.[index]||0)).toFixed(8)))}
 function prStage(row){
  return ({store:'Awaiting store issue',purchaser:'Sent to purchaser',fulfilled:'Fulfilled from Store'})[row.store_stage]||row.status;
 }
