@@ -53,6 +53,7 @@ export default async function handler(req,res) {
     }
     const user=await member(req,rt);
     res.setHeader('X-CRM-Role',user.role);
+    const startupUser=action==='state' && url.searchParams.get('startup')==='1' ? {user} : {};
     if(action==='purchase-requests') return json(res,200,await purchaseRequests(pool,user,req.method,body));
     if(action==='store-queue' && req.method==='GET'){
       if(user.role!=='storekeeper')error('Store Keeper access required.',403);
@@ -66,7 +67,7 @@ export default async function handler(req,res) {
       const {revision,data}=rows[0];
       if(url.searchParams.get('revision')===String(revision)) return json(res,200,{revision,unchanged:true});
       const items=data.items.map(({id,name,uom,arabicName})=>({id,name,uom,arabicName}));
-      return json(res,200,{revision,data:{items,tx:[],departments:data.departments}});
+      return json(res,200,{...startupUser,revision,data:{items,tx:[],departments:data.departments}});
     }
     if(action==='item-photo' && req.method==='GET') {
       const thumb=url.searchParams.get('size')==='thumb';
@@ -168,7 +169,7 @@ export default async function handler(req,res) {
       const {rows}=await pool.query('SELECT revision,data FROM crm_state WHERE id=1');
       if(url.searchParams.get('revision')===String(rows[0].revision)) return json(res,200,{revision:rows[0].revision,unchanged:true});
       recoverMissingCosts(rows[0].data);
-      return json(res,200,{revision:rows[0].revision,data:visibleState(rows[0].data,user.role)});
+      return json(res,200,{...startupUser,revision:rows[0].revision,data:visibleState(rows[0].data,user.role)});
     }
     if(action==='link-pr-issue' && req.method==='POST'){
       if(user.role!=='storekeeper')error('Store Keeper access required.',403);

@@ -10,12 +10,10 @@ async function client(){
  const original={items:[{id:'R-SP20001',name:'Bearing',qty:10,uom:'PCS',min:0}],tx:[]};
  const c={structuredClone,Intl,Date,URL,URLSearchParams,location:{hash:'',pathname:'/',search:''},history:{replaceState(){}},setInterval:f=>interval=f,setTimeout(){},document:{getElementById:node,addEventListener(){},querySelector(){return null},querySelectorAll(){return []},body:{dataset:{},classList:{remove(){},toggle(){}},append(){}},documentElement:{classList:{add(){},remove(){}}}},window:{addEventListener(){}},localStorage:{getItem:k=>records.get(k)||null,setItem:(k,v)=>records.set(k,v)},fetch:async(url,options)=>{
   const action=new URL(url,'https://example.com').searchParams.get('action');
-  if(action==='setup')return {ok:true,json:async()=>({configured:true})};
-  if(action==='me')return {ok:true,json:async()=>({user:{id:'u1',name:'Owner',role:'admin'}})};
   if(action==='state'){
    if(options.method==='PUT'){if(mode==='conflict')return {ok:false,status:409,json:async()=>({error:'Another device saved newer records.'})};return {ok:true,json:async()=>({revision:1})}}
    if(mode==='poll')return await new Promise(resolve=>pendingPoll=resolve);
-   return {ok:true,json:async()=>({revision:0,data:structuredClone(original)})};
+   return {ok:true,json:async()=>({revision:0,user:{id:'u1',name:'Owner',role:'admin'},data:structuredClone(original)})};
   }
   throw Error('Unexpected request '+url);
  }};

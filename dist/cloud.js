@@ -98,18 +98,21 @@ function crmShowLogin(setup=false){
 }
 async function crmStart(){
   try {
-    const setup=await crmRequest('setup');
-    if(!setup.configured){
-      if(crmSetupKey)crmShowLogin(true);
+    let result;
+    try{result=await crmRequest('state&startup=1')}
+    catch(e){
+      if(e.status!==401)throw e;
+      const setup=await crmRequest('setup');
+      if(setup.configured)crmShowLogin();
+      else if(crmSetupKey)crmShowLogin(true);
       else crmPanel('Owner setup required','<p>Open the private owner setup link provided by your administrator.</p><button onclick="location.reload()">Retry</button>');
       return;
     }
-    let me;try{me=await crmRequest('me')}catch(e){if(e.status===401){crmShowLogin();return}throw e}
-    crmUser=me.user;
+    crmUser=result.user;
     if(typeof offlineIssues!=='undefined')offlineIssues.activate(crmUser);
     page=({storekeeper:'Stock Out',applicant:'Purchase Requests',purchaser:'Purchase Requests'})[crmUser.role] || 'Dashboard';
     document.getElementById('clouduser').textContent=crmUser.name+' · '+crmUser.role;
-    const result=await crmRequest('state');db=result.data;crmRevision=result.revision;crmConfirmed=structuredClone(db);crmReady=true;
+    db=result.data;crmRevision=result.revision;crmConfirmed=structuredClone(db);crmReady=true;
     if(!db.items.length&&!db.tx.length&&(crmLegacy.items.length||crmLegacy.tx.length)&&crmUser.role==='admin'){
       crmPanel('Transfer your existing records',`<p>This browser has <strong>${crmLegacy.items.length} inventory items</strong> and <strong>${crmLegacy.tx.length} stock entries</strong>. The company database is empty.</p><p>Transfer these records once so your other devices can use them. Physical quantities and history stay the same.</p><button id="cloudtransfer" class="primary">Transfer to company database</button><button id="cloudempty" style="margin-top:12px">Start with empty company records</button>`);
       document.getElementById('cloudtransfer').onclick=async()=>{const b=document.getElementById('cloudtransfer');b.disabled=true;try{await cloudSave(crmLegacy,'migrate');crmUnlock()}catch(e){document.getElementById('cloudmessage').textContent=e.message;b.disabled=false}};
