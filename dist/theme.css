@@ -49,3 +49,28 @@ body[data-role="storekeeper"] :is(.workspace-tools, #sapcompletebutton, #sappend
 body.offline-stock-out > :not(#offline-desk):not(#modal):not(#scanner):not(.toast) {display:none!important}
 body.offline-stock-out #offline-desk {display:block!important;max-width:48rem;margin:2rem auto;padding:1rem}
 #offline-queue button {margin-inline-start:.6rem}
+
+.pr-issue-summary {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding-block: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.pr-issue-summary strong { font-size: 1rem; line-height: 1.2; }
+.pr-issue-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.pr-issue-badge[data-issue-status="Issued"] { color: #9ae5b5; background: #143627; }
+.pr-issue-badge[data-issue-status="Not issued"] { color: #ffb4b1; background: #422124; }
+.pr-issue-badge[data-issue-status="Partially issued"] { color: #f4d18c; background: #3d301a; }
+[data-theme=light] .pr-issue-badge[data-issue-status="Issued"] { color: #176039; background: #e6f5eb; }
+[data-theme=light] .pr-issue-badge[data-issue-status="Not issued"] { color: #9b3037; background: #fff0f0; }
+[data-theme=light] .pr-issue-badge[data-issue-status="Partially issued"] { color: #805109; background: #fff4d9; }

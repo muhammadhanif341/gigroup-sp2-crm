@@ -97,13 +97,13 @@ function purchaseItemsTable(request,combined=false,register=false) {
     const description=master?.name || (code ? '' : line.item);
     const issued=row.store_issued?.[index]||0;
     const remaining=remainingPR(row,line,index);
-    let issueLabel='';
-    if(split && register && crmUser.role==='applicant'){
+    let issuedCell=esc(issued);
+    if(split && register){
       const status=issued<=0?'Not issued':remaining>0?'Partially issued':'Issued';
-      issueLabel=`<small data-term>${status}</small>`;
+      issuedCell=`<div class="pr-issue-summary"><strong>${esc(issued)}</strong><span class="pr-issue-badge" data-issue-status="${status}" data-term>${status}</span></div>`;
     }
     const requestCells=combined?`<td>PR-${esc(row.number)}</td><td>${esc(row.requester)}</td>`:'';
-    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td>${showAvailable?`<td>${esc(master?.uom?.toLowerCase()===line.uom?.toLowerCase()?master?.qty??0:0)}</td>`:''}${split?`<td>${esc(issued)}${issueLabel}</td><td>${esc(remaining)}</td>`:''}<td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
+    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td>${showAvailable?`<td>${esc(master?.uom?.toLowerCase()===line.uom?.toLowerCase()?master?.qty??0:0)}</td>`:''}${split?`<td>${issuedCell}</td><td>${esc(remaining)}</td>`:''}<td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
   }));
   const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description',split?'Requested':'Quantity',...(showAvailable?['Available stock']:[]),...(split?['Issued by Store','Remaining']:[]),'Unit','Production line'];
   return `<table class="purchase-items${combined?' combined-items':''}"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
