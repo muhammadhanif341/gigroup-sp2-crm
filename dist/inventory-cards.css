@@ -171,3 +171,8 @@
 .value-period>div{overflow-wrap:anywhere}
 .value-track{height:5px;margin-top:4px;background:var(--line);border-radius:3px;overflow:hidden}
 .value-bar{height:100%;background:#24a992}.value-bar.out{background:#aa83e8}
+
+#pr-store-queue{width:min(560px,94vw);max-height:90dvh;overflow:auto}
+#pr-store-rows section{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.pr-issue-line{padding:10px 0;overflow-wrap:anywhere}
+.pr-issue-line+.pr-issue-line{border-top:1px solid var(--line)}

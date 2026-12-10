@@ -1,3 +1,4 @@
+import {recordPrIssue} from '../lib/pr-fulfillment.mjs';
 import { correctGoodsIssue } from '../lib/sap-correction.mjs';
 import { saveItemPhoto } from '../lib/item-photos.mjs';
 import { purchaseRequests } from '../lib/purchase-requests.mjs';
@@ -53,6 +54,11 @@ export default async function handler(req,res) {
     const user=await member(req,rt);
     res.setHeader('X-CRM-Role',user.role);
     if(action==='purchase-requests') return json(res,200,await purchaseRequests(pool,user,req.method,body));
+    if(action==='store-queue' && req.method==='GET'){
+      if(user.role!=='storekeeper')error('Store Keeper access required.',403);
+      const {rows}=await pool.query("SELECT * FROM crm_purchase_requests WHERE deleted_at IS NULL AND store_stage='store' ORDER BY number");
+      return json(res,200,{requests:rows});
+    }
     if(action==='me' && req.method==='GET') return json(res,200,{user});
     if(['applicant','purchaser'].includes(user.role)) {
       if(action!=='state' || req.method!=='GET') error('Access is limited to purchase requests.',403);
@@ -185,7 +191,9 @@ export default async function handler(req,res) {
           if(!item || item.uom!==body.issue?.uom)error('The item or its unit has changed. Review the issue.',422);
         }
         if(!offline && current.revision!==body.revision)error('Company stock changed. Reload the current data and retry your entry.',409);
+        const link=body.prLine ? await recordPrIssue(c,user,body.prLine,body.issue,current.data.items.find(i=>i.id===body.issue?.item)) : null;
         const posted=appendStockOut(current.data,body.issue,user.role);
+        if(link)posted.issue.prLine=link;
         if(user.role==='storekeeper')posted.issue.offlineOwner=user.id;
         const {rows:[saved]}=await c.query(`WITH saved AS (
           UPDATE crm_state SET data=$1,revision=revision+1,updated_at=now() WHERE id=1 RETURNING revision

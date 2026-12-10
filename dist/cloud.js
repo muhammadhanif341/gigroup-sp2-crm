@@ -16,6 +16,8 @@ async function crmRequest(action,options={}) {
 function crmStatus(text){document.getElementById('cloudstatus').textContent=text}
 async function cloudSave(next,kind='save',photo,issue) {
   if(crmBusy)throw Error('A save is already in progress. Please wait.');
+  const prLine=issue && document.getElementById('entryform')?.dataset?.prLine ? JSON.parse(document.getElementById('entryform').dataset.prLine) : null;
+  if(prLine && (!navigator.onLine||offlineIssues.desk))throw Error('Connect to confirm a purchase request handover.');
   if(issue && crmUser?.role==='storekeeper' && (offlineIssues.desk || !navigator.onLine)){
     crmBusy=true;
     try{await offlineIssues.queue(crmUser,issue);return true}finally{crmBusy=false}
@@ -24,7 +26,7 @@ async function cloudSave(next,kind='save',photo,issue) {
   crmBusy=true;crmStatus('Saving…');document.documentElement.classList.add('crmsaving');
   try {
     if(issue){
-      const result=await crmRequest('stock-out',{method:'POST',body:JSON.stringify({revision:crmRevision,issue})});
+      const result=await crmRequest('stock-out',{method:'POST',body:JSON.stringify({revision:crmRevision,issue,...(prLine?{prLine}:{})})});
       const index=db.items.findIndex(item=>item.id===result.item.id);
       db.items[index]=result.item;
       db.tx.unshift(result.issue);
@@ -39,7 +41,7 @@ async function cloudSave(next,kind='save',photo,issue) {
     crmStatus('Saved · Shared company data');
     if(crmUser.role==='storekeeper')rememberStockOutCatalogue();
   } catch(e) {
-    if(issue && crmUser?.role==='storekeeper' && e instanceof TypeError){
+    if(issue && !prLine && crmUser?.role==='storekeeper' && e instanceof TypeError){
       await offlineIssues.queue(crmUser,issue);return true;
     }
     if(crmConfirmed)db=structuredClone(crmConfirmed);

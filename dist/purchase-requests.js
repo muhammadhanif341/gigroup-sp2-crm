@@ -1,18 +1,67 @@
+let queueVersion=0;
+async function openStoreQueue(){
+ const dialog=$('pr-store-queue'),list=$('pr-store-rows'),version=++queueVersion;
+ list.textContent='Loading requests…';
+ if(!dialog.open)dialog.showModal();
+ try{
+   const {requests}=await crmRequest('store-queue');
+   if(version!==queueVersion)return;
+   list.replaceChildren();
+   for(const row of requests){
+     const group=document.createElement('section');
+     group.innerHTML='<h3>PR-'+esc(row.number)+' · '+esc(row.requester)+'</h3>';
+     (row.lines||[row]).forEach((line,index)=>{
+       const left=remainingPR(row,line,index);
+       if(left<=0)return;
+       const item=db.items.find(i=>i.id===line.item);
+       const available=item && item.uom?.toLowerCase()===line.uom.toLowerCase()?item.qty:0;
+       const card=document.createElement('div');card.className='pr-issue-line';
+       card.innerHTML='<strong>'+esc(line.item)+'</strong> '+esc(item?.name||'')+
+         '<p>Remaining: '+esc(left)+' '+esc(line.uom)+' · Available: '+esc(available)+'</p>';
+       if(available>0){
+         const btn=document.createElement('button');btn.textContent='Issue from Store';
+         btn.onclick=()=>{
+           dialog.close();openForm('out',item.id);
+           const form=$('entryform');
+           form.dataset.prLine=JSON.stringify({id:row.id,index,revision:row.edit_revision});
+           $('formtitle').textContent='Stock Out · PR-'+row.number;
+           $('f-applicant_name').value=row.requester;$('f-applicant_name').readOnly=true;
+           $('f-qty').max=Math.min(available,left);$('f-qty').value='';
+           $('f-item-suffix').readOnly=true;
+           const wanted=line.production_line||row.production_line;
+           const deps=departmentMaster.filter(d=>d.active!==false && d.lines.includes(wanted));
+           if(deps.length===1){$('f-dept').value=deps[0].description;changeSelectedDepartment();$('f-production_line').value=wanted}
+         };
+         card.append(btn);
+       }
+       group.append(card);
+     });
+     list.append(group);
+   }
+   if(!requests.length)list.textContent='No purchase requests waiting for store issue.';
+ }catch(e){if(version===queueVersion)list.textContent=e.message}
+}
+function remainingPR(row,line,index){return Number((Number(line.qty)-(row.store_issued?.[index]||0)).toFixed(8))}
+function prStage(row){
+ return ({store:'Awaiting store issue',purchaser:'Sent to purchaser',fulfilled:'Fulfilled from Store'})[row.store_stage]||row.status;
+}
 let purchaseListVersion = 0;
 let purchasePrintRows = new Map();
 let selectedPurchases=new Set();
 let purchaseSelectionOwner='';
-function purchaseItemsTable(request,combined=false) {
+function purchaseItemsTable(request,combined=false,register=false) {
   const requests=combined?request:[request];
+  const split=!combined && request.store_stage && crmUser.role!=='purchaser';
+  const showAvailable=register && crmUser.role==='admin';
   let serial=0;
-  const rows=requests.flatMap(row=>(row.lines || [row]).map(line=>{
+  const rows=requests.flatMap(row=>(row.lines || [row]).map((line,index)=>{
     const master=db.items.find(item=>item.id===line.item);
     const code=master?.id || (/^R-SP2\S+$/i.test(line.item) ? line.item : '');
     const description=master?.name || (code ? '' : line.item);
     const requestCells=combined?`<td>PR-${esc(row.number)}</td><td>${esc(row.requester)}</td>`:'';
-    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td><td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
+    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td>${showAvailable?`<td>${esc(master?.uom?.toLowerCase()===line.uom?.toLowerCase()?master?.qty??0:0)}</td>`:''}${split?`<td>${esc(row.store_issued?.[index]||0)}</td><td>${esc(remainingPR(row,line,index))}</td>`:''}<td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
   }));
-  const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description','Quantity','Unit','Production line'];
+  const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description',split?'Requested':'Quantity',...(showAvailable?['Available stock']:[]),...(split?['Issued by Store','Remaining']:[]),'Unit','Production line'];
   return `<table class="purchase-items${combined?' combined-items':''}"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 function syncPurchaseSelection(){
@@ -36,9 +85,9 @@ async function loadPurchases(quiet=false) {
     for(const id of selectedPurchases)if(!purchasePrintRows.has(id))selectedPurchases.delete(id);
     const toolbar=requests.length?`<div class="pr-register-actions pr-selection"><label><input type="checkbox" data-all-pr> <span>Select all</span></label><button type="button" data-batch-pr="view">View selected</button><button type="button" data-batch-pr="print">Print selected</button></div>`:'';
     list.innerHTML = toolbar + (requests.map(row => `<article class="member pr-register-card">
-      <h3><label class="pr-select"><input type="checkbox" data-select-pr="${esc(row.id)}" ${selectedPurchases.has(row.id)?'checked':''}> PR-${esc(row.number)}</label> <span class="pr-status">${esc(row.status)}</span></h3>
+      <h3><label class="pr-select"><input type="checkbox" data-select-pr="${esc(row.id)}" ${selectedPurchases.has(row.id)?'checked':''}> PR-${esc(row.number)}</label> <span class="pr-status">${esc(prStage(row))}</span></h3>
       ${row.production_line ? `<p>Production line: ${esc(row.production_line)}</p>` : ''}
-      <div class="pr-register-items">${purchaseItemsTable(row)}</div>
+      <div class="pr-register-items">${purchaseItemsTable(row,false,true)}</div>
       ${row.reason ? `<p><strong>Reason</strong> · ${esc(row.reason)}</p>` : ''}
       <small>Requested by ${esc(row.requester)} · ${esc(new Date(row.created_at).toLocaleDateString())}</small>
       ${row.reviewer ? `<small>Reviewed by ${esc(row.reviewer)} · ${esc(new Date(row.reviewed_at).toLocaleDateString())}</small>` : ''}
@@ -46,8 +95,10 @@ async function loadPurchases(quiet=false) {
         ${crmUser.role==='purchaser' ? `<button type="button" data-view-pr="${esc(row.id)}">View</button>` : ''}
         <button type="button" data-print-pr="${esc(row.id)}" aria-label="Print / Save PDF">Print<span> / Save PDF</span></button>
         ${((row.status==='Pending' && (canReview || row.requester_id===crmUser.id)) || (row.status==='Approved' && crmUser.role==='admin')) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
-        ${canReview && row.status==='Pending' ? `<button type="button" data-id="${esc(row.id)}" data-decision="Approved">Approve</button><button type="button" data-id="${esc(row.id)}" data-decision="Rejected">Reject</button>` : ''}
-        ${canReview || (row.requester_id===crmUser.id && row.status==='Pending') ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
+        ${crmUser.role==='admin' && !row.store_stage && ['Pending','Approved'].includes(row.status) ? `<button type="button" data-route-pr="store" data-id="${esc(row.id)}">Send to Store Keeper</button>` : ''}
+        ${crmUser.role==='admin' && (row.store_stage==='store'||(!row.store_stage&&row.status==='Pending')) ? `<button type="button" data-route-pr="purchaser" data-id="${esc(row.id)}">Send to Purchaser</button>` : ''}
+        ${canReview && row.status==='Pending' ? `<button type="button" data-id="${esc(row.id)}" data-decision="Approved" ${crmUser.role==='admin'?'hidden':''}>Approve</button><button type="button" data-id="${esc(row.id)}" data-decision="Rejected">Reject</button>` : ''}
+        ${!row.store_issued?.some(Boolean) && (canReview || (row.requester_id===crmUser.id && row.status==='Pending')) ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
       </footer>
     </article>`).join('') || '<p>No purchase requests yet.</p>');
     syncPurchaseSelection();
@@ -227,6 +278,15 @@ $('purchase-list').onclick=async event=>{
     if(row) newPurchase(row);
     return;
   }
+  const route=event.target.closest('button[data-route-pr]');
+  if(route){
+    const row=purchasePrintRows.get(route.dataset.id);
+    if(!row||!confirm(route.textContent+' · PR-'+row.number+'?'))return;
+    route.disabled=true;
+    try{await crmRequest('purchase-requests',{method:'PATCH',body:JSON.stringify({id:row.id,revision:row.edit_revision,route:route.dataset.routePr})})}
+    catch(e){toast(e.message)}
+    await loadPurchases();return;
+  }
   const remove=event.target.closest('button[data-delete-pr]');
   if(remove){
     const row=purchasePrintRows.get(remove.dataset.deletePr);
@@ -255,6 +315,12 @@ $('purchase-list').onclick=async event=>{
 function printPurchase(request, preview=false) {
   if (!request) return;
   const combined=Array.isArray(request);
+  const forPrint=r=>{
+    if(crmUser.role==='purchaser'||r.store_stage!=='purchaser')return r;
+    const lines=(r.lines||[r]).map((line,i)=>({...line,qty:remainingPR(r,line,i)})).filter(l=>l.qty>0);
+    return {...r,store_stage:null,lines};
+  };
+  request=combined?request.map(forPrint):forPrint(request);
   const row=combined?request[0]:request;
   const title=combined?'Combined Purchase Requests':'Purchase Request';
   const filename=combined?'Purchase-requests':'PR-'+row.number;
