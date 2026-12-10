@@ -108,6 +108,35 @@ function purchaseItemsTable(request,combined=false,register=false) {
   const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description',split?'Requested':'Quantity',...(showAvailable?['Available stock']:[]),...(split?['Issued by Store','Remaining']:[]),'Unit','Production line'];
   return `<table class="purchase-items${combined?' combined-items':''}"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
+function outstandingPurchase(row) {
+  const lines=(row.lines || [row]).map((line,index)=>({...line,qty:remainingPR(row,line,index)})).filter(line=>line.qty>0);
+  return {...row,store_stage:null,store_issued:[],lines};
+}
+function previewPurchaserSend(row) {
+  const preview=outstandingPurchase(row);
+  const ar=document.documentElement.lang==='ar';
+  const dialog=document.createElement('dialog');
+  dialog.className='movement';
+  dialog.setAttribute('aria-labelledby','purchaser-preview-title');
+  dialog.innerHTML=`<h2 id="purchaser-preview-title">${ar?'معاينة طلب الشراء':'Purchase request preview'} · PR-${esc(row.number)}</h2>
+    <p><strong>${ar?'مقدم الطلب':'Applicant'}</strong> · ${esc(row.requester)}</p>
+    ${row.reason?`<p><strong>${ar?'سبب الشراء':'Reason for purchase'}</strong> · ${esc(row.reason)}</p>`:''}
+    ${preview.lines.length?`<p>${ar?'الأصناف والكميات التي ستُرسل إلى مسؤول المشتريات':'Items and quantities to send to the purchaser'}</p><div class="pr-register-items" style="overflow-x:auto">${purchaseItemsTable(preview)}</div>`:`<p>${ar?'تم صرف جميع الأصناف':'All items have been issued.'}</p>`}
+    <div class="actions"><button type="button" data-cancel autofocus>${ar?'إلغاء':'Cancel'}</button>
+    ${preview.lines.length?`<button type="button" class="primary" data-send>${ar?'تأكيد الإرسال':'Confirm send'}</button>`:''}</div>`;
+  document.body.append(dialog);
+  return new Promise(resolve=>{
+    dialog.addEventListener('close',()=>{
+      const confirmed=dialog.returnValue==='send';
+      dialog.remove();
+      resolve(confirmed);
+    },{once:true});
+    dialog.querySelector('[data-cancel]').onclick=()=>dialog.close('cancel');
+    const send=dialog.querySelector('[data-send]');
+    if(send)send.onclick=()=>dialog.close('send');
+    dialog.showModal();
+  });
+}
 function syncPurchaseSelection(){
   const list=$('purchase-list'), all=list.querySelector('[data-all-pr]');
   if(!all)return;
@@ -325,7 +354,11 @@ $('purchase-list').onclick=async event=>{
   const route=event.target.closest('button[data-route-pr]');
   if(route){
     const row=purchasePrintRows.get(route.dataset.id);
-    if(!row||!confirm(route.textContent+' · PR-'+row.number+'?'))return;
+    if(!row)return;
+    const confirmed=route.dataset.routePr==='purchaser'
+      ? await previewPurchaserSend(row)
+      : confirm(route.textContent+' · PR-'+row.number+'?');
+    if(!confirmed)return;
     route.disabled=true;
     try{await crmRequest('purchase-requests',{method:'PATCH',body:JSON.stringify({id:row.id,revision:row.edit_revision,route:route.dataset.routePr})})}
     catch(e){toast(e.message)}
@@ -361,8 +394,7 @@ function printPurchase(request, preview=false) {
   const combined=Array.isArray(request);
   const forPrint=r=>{
     if(crmUser.role==='purchaser'||r.store_stage!=='purchaser')return r;
-    const lines=(r.lines||[r]).map((line,i)=>({...line,qty:remainingPR(r,line,i)})).filter(l=>l.qty>0);
-    return {...r,store_stage:null,lines};
+    return outstandingPurchase(r);
   };
   request=combined?request.map(forPrint):forPrint(request);
   const row=combined?request[0]:request;
