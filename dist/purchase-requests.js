@@ -45,7 +45,7 @@ async function loadPurchases(quiet=false) {
       <footer class="pr-register-actions">
         ${crmUser.role==='purchaser' ? `<button type="button" data-view-pr="${esc(row.id)}">View</button>` : ''}
         <button type="button" data-print-pr="${esc(row.id)}" aria-label="Print / Save PDF">Print<span> / Save PDF</span></button>
-        ${row.status==='Pending' && (canReview || row.requester_id===crmUser.id) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
+        ${((row.status==='Pending' && (canReview || row.requester_id===crmUser.id)) || (row.status==='Approved' && crmUser.role==='admin')) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
         ${canReview && row.status==='Pending' ? `<button type="button" data-id="${esc(row.id)}" data-decision="Approved">Approve</button><button type="button" data-id="${esc(row.id)}" data-decision="Rejected">Reject</button>` : ''}
         ${canReview || (row.requester_id===crmUser.id && row.status==='Pending') ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
       </footer>
