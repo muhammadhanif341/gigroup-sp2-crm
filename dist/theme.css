@@ -74,3 +74,18 @@ body.offline-stock-out #offline-desk {display:block!important;max-width:48rem;ma
 [data-theme=light] .pr-issue-badge[data-issue-status="Issued"] { color: #176039; background: #e6f5eb; }
 [data-theme=light] .pr-issue-badge[data-issue-status="Not issued"] { color: #9b3037; background: #fff0f0; }
 [data-theme=light] .pr-issue-badge[data-issue-status="Partially issued"] { color: #805109; background: #fff4d9; }
+
+.pr-awaiting-purchase::before {
+  content: "";
+  display: inline-block;
+  width: .55em;
+  height: .55em;
+  margin-inline-end: .5em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: .08em;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .pr-awaiting-purchase::before { animation: pr-purchase-pulse 1.8s ease-in-out infinite; }
+  @keyframes pr-purchase-pulse { 50% { opacity: .2; } }
+}

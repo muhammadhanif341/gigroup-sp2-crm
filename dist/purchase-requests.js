@@ -80,7 +80,7 @@ function selectPastIssue(card,row,line,index,item){
 }
 function remainingPR(row,line,index){return Math.max(0,Number((Number(line.qty)-(row.store_issued?.[index]||0)).toFixed(8)))}
 function prStage(row){
- return ({store:'Awaiting store issue',purchaser:'Sent to purchaser',fulfilled:'Fulfilled from Store'})[row.store_stage]||row.status;
+ return ({store:'Awaiting store issue',purchaser:'Sent to purchaser',purchased:'Purchased',fulfilled:'Fulfilled from Store'})[row.store_stage]||row.status;
 }
 let purchaseListVersion = 0;
 let purchasePrintRows = new Map();
@@ -158,7 +158,7 @@ async function loadPurchases(quiet=false) {
     for(const id of selectedPurchases)if(!purchasePrintRows.has(id))selectedPurchases.delete(id);
     const toolbar=requests.length?`<div class="pr-register-actions pr-selection"><label><input type="checkbox" data-all-pr> <span>Select all</span></label><button type="button" data-batch-pr="view">View selected</button><button type="button" data-batch-pr="print">Print selected</button></div>`:'';
     list.innerHTML = toolbar + (requests.map(row => `<article class="member pr-register-card">
-      <h3><label class="pr-select"><input type="checkbox" data-select-pr="${esc(row.id)}" ${selectedPurchases.has(row.id)?'checked':''}> PR-${esc(row.number)}</label> <span class="pr-status">${esc(prStage(row))}</span></h3>
+      <h3><label class="pr-select"><input type="checkbox" data-select-pr="${esc(row.id)}" ${selectedPurchases.has(row.id)?'checked':''}> PR-${esc(row.number)}</label> <span class="pr-status${row.store_stage==='purchaser'?' pr-awaiting-purchase':''}">${esc(prStage(row))}</span></h3>
       ${row.production_line ? `<p>Production line: ${esc(row.production_line)}</p>` : ''}
       <div class="pr-register-items">${purchaseItemsTable(row,false,true)}</div>
       ${row.reason ? `<p><strong>Reason</strong> · ${esc(row.reason)}</p>` : ''}
@@ -170,6 +170,7 @@ async function loadPurchases(quiet=false) {
         ${((row.status==='Pending' && (canReview || row.requester_id===crmUser.id)) || (row.status==='Approved' && crmUser.role==='admin')) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
         ${crmUser.role==='admin' && !row.store_stage && ['Pending','Approved'].includes(row.status) ? `<button type="button" data-route-pr="store" data-id="${esc(row.id)}">Send to Store Keeper</button>` : ''}
         ${crmUser.role==='admin' && (row.store_stage==='store'||(!row.store_stage&&row.status==='Pending')) ? `<button type="button" data-route-pr="purchaser" data-id="${esc(row.id)}">Send to Purchaser</button>` : ''}
+        ${crmUser.role==='admin' && row.store_stage==='purchaser' ? `<button type="button" data-complete-purchase="${esc(row.id)}">Mark purchased</button>` : ''}
         ${canReview && row.status==='Pending' ? `<button type="button" data-id="${esc(row.id)}" data-decision="Approved" ${crmUser.role==='admin'?'hidden':''}>Approve</button><button type="button" data-id="${esc(row.id)}" data-decision="Rejected">Reject</button>` : ''}
         ${!row.store_issued?.some(Boolean) && (canReview || (row.requester_id===crmUser.id && row.status==='Pending')) ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
       </footer>
@@ -351,6 +352,15 @@ $('purchase-list').onclick=async event=>{
     if(row) newPurchase(row);
     return;
   }
+  const complete=event.target.closest('button[data-complete-purchase]');
+  if(complete){
+    const row=purchasePrintRows.get(complete.dataset.completePurchase);
+    if(!row || !confirm(complete.textContent+' · PR-'+row.number+'?'))return;
+    complete.disabled=true;
+    try{await crmRequest('purchase-requests',{method:'PATCH',body:JSON.stringify({id:row.id,revision:row.edit_revision,action:'complete-purchase'})})}
+    catch(e){toast(e.message)}
+    await loadPurchases();return;
+  }
   const route=event.target.closest('button[data-route-pr]');
   if(route){
     const row=purchasePrintRows.get(route.dataset.id);
@@ -393,7 +403,7 @@ function printPurchase(request, preview=false) {
   if (!request) return;
   const combined=Array.isArray(request);
   const forPrint=r=>{
-    if(crmUser.role==='purchaser'||r.store_stage!=='purchaser')return r;
+    if(crmUser.role==='purchaser'||!['purchaser','purchased'].includes(r.store_stage))return r;
     return outstandingPurchase(r);
   };
   request=combined?request.map(forPrint):forPrint(request);

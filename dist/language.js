@@ -3,6 +3,8 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Mark purchased|تأكيد إتمام الشراء
+Purchased|تم الشراء
 Link existing Stock Out|ربط حركة صرف سابقة
 Select existing Stock Out|اختر حركة صرف سابقة
 Confirm link|تأكيد الربط
