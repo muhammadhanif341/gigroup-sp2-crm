@@ -227,6 +227,8 @@ Approved|معتمد
 Rejected|مرفوض
 Received|تم الاستلام
 Issued|تم الصرف
+Partially issued|تم الصرف جزئياً
+Not issued|لم يتم الصرف
 Cancelled|ملغى
 Select department first|اختر القسم أولاً
 Select department|اختر القسم
