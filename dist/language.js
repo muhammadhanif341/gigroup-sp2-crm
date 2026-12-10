@@ -3,6 +3,11 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Link existing Stock Out|ربط حركة صرف سابقة
+Select existing Stock Out|اختر حركة صرف سابقة
+Confirm link|تأكيد الربط
+Stock Out linked to purchase request.|تم ربط حركة الصرف بطلب الشراء.
+No matching unlinked Stock Out within the remaining quantity.|لا توجد حركة صرف مطابقة غير مرتبطة ضمن الكمية المتبقية.
 Opening balance|الرصيد الافتتاحي
 Resulting physical stock|الرصيد الفعلي بعد التعديل
 Stock changed. Reopen the item before changing its opening balance.|تغير المخزون. أعد فتح الصنف قبل تعديل رصيده الافتتاحي.

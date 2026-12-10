@@ -34,12 +34,49 @@ async function openStoreQueue(){
          };
          card.append(btn);
        }
+       const link=document.createElement('button');link.type='button';link.textContent='Link existing Stock Out';
+       link.onclick=()=>{link.hidden=true;selectPastIssue(card,row,line,index,left,item)};
+       card.append(link);
        group.append(card);
      });
      list.append(group);
    }
    if(!requests.length)list.textContent='No purchase requests waiting for store issue.';
  }catch(e){if(version===queueVersion)list.textContent=e.message}
+}
+function selectPastIssue(card,row,line,index,left,item){
+ const revision=crmRevision;
+ const choices=db.tx.filter(t=>t.type==='out' && !t.prLine && !t.cancelledAt && t.affectsStock!==false &&
+   t.item===line.item && t.qty>0 && t.qty<=left && t.person?.trim() &&
+   (t.uom||item?.uom||'').toLowerCase()===line.uom.toLowerCase());
+ const message=document.createElement('p');message.setAttribute('role','status');
+ card.append(message);
+ if(!choices.length){message.textContent='No matching unlinked Stock Out within the remaining quantity.';return}
+ const select=document.createElement('select');
+ select.setAttribute('aria-label','Select existing Stock Out');
+ select.add(new Option('Select existing Stock Out',''));
+ for(const t of choices){
+   select.add(new Option([t.date,t.item,t.qty+' '+line.uom,t.person,t.applicant_name,t.production_line,t.id].filter(Boolean).join(' · '),t.id));
+ }
+ const save=document.createElement('button');save.type='button';save.textContent='Confirm link';save.disabled=true;
+ select.onchange=()=>{save.disabled=!select.value};
+ save.onclick=async()=>{
+   if(crmBusy||!crmReady||!select.value)return;
+   const issueId=select.value;
+   crmBusy=true;save.disabled=true;select.disabled=true;
+   try{
+     const saved=await crmRequest('link-pr-issue',{method:'POST',body:JSON.stringify({revision,issueId,prLine:{id:row.id,index,revision:row.edit_revision}})});
+     if(crmRevision===revision){
+       for(const state of [db,crmConfirmed]){
+         const tx=state?.tx.find(t=>t.id===issueId);if(tx)tx.prLine=saved.prLine;
+       }
+       crmRevision=saved.revision;
+     }
+     toast('Stock Out linked to purchase request.');await openStoreQueue();
+   }catch(e){message.textContent=e.message}
+   finally{crmBusy=false;save.disabled=false;select.disabled=false}
+ };
+ card.append(select,save);
 }
 function remainingPR(row,line,index){return Number((Number(line.qty)-(row.store_issued?.[index]||0)).toFixed(8))}
 function prStage(row){

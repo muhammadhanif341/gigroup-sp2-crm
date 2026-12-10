@@ -1,4 +1,4 @@
-import {recordPrIssue} from '../lib/pr-fulfillment.mjs';
+import {recordPrIssue,linkExistingPrIssue} from '../lib/pr-fulfillment.mjs';
 import { correctGoodsIssue } from '../lib/sap-correction.mjs';
 import { saveItemPhoto } from '../lib/item-photos.mjs';
 import { purchaseRequests } from '../lib/purchase-requests.mjs';
@@ -169,6 +169,22 @@ export default async function handler(req,res) {
       if(url.searchParams.get('revision')===String(rows[0].revision)) return json(res,200,{revision:rows[0].revision,unchanged:true});
       recoverMissingCosts(rows[0].data);
       return json(res,200,{revision:rows[0].revision,data:visibleState(rows[0].data,user.role)});
+    }
+    if(action==='link-pr-issue' && req.method==='POST'){
+      if(user.role!=='storekeeper')error('Store Keeper access required.',403);
+      const c=await pool.connect();
+      try{
+        await c.query('BEGIN');
+        const {rows:[current]}=await c.query('SELECT revision,data FROM crm_state WHERE id=1 FOR UPDATE');
+        if(body.revision!==current.revision)error('Stock records changed. Refresh before linking.',409);
+        const issue=current.data.tx.find(t=>t.id===body.issueId);
+        await linkExistingPrIssue(c,user,body.prLine,issue,current.data.items.find(i=>i.id===issue?.item));
+        validateState(current.data);
+        const {rows:[saved]}=await c.query('UPDATE crm_state SET data=$1,revision=revision+1,updated_at=now() WHERE id=1 RETURNING revision',[JSON.stringify(current.data)]);
+        await c.query('INSERT INTO crm_audit(user_id,kind,revision) VALUES($1,$2,$3)',[user.id,'link-pr-issue',saved.revision]);
+        await c.query('COMMIT');
+        return json(res,200,{revision:saved.revision,prLine:issue.prLine});
+      }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
     }
     if(action==='stock-out' && req.method==='POST'){
       if(!['admin','manager','storekeeper'].includes(user.role))error('Stock Out access required.',403);
