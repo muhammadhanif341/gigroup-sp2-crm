@@ -10,6 +10,7 @@ dialog.movement{width:min(780px,94vw);max-height:90vh;padding:28px}dialog.moveme
 <label>Description<input name="name" required></label><label>Machine category<input name="machineCategory" list="machine-categories" maxlength="150"></label><label>Arabic description (optional)<input name="arabicName" dir="rtl" maxlength="300"></label>
 <label>Location<input name="location"></label>
 <label>Unit of measure<input name="uom" required></label>
+<div id="item-opening-fields" class="hidden"><label>Opening balance<input name="openingBalance" type="number" min="0" step="0.00000001"></label><small><span>Resulting physical stock</span> <output id="item-opening-result"></output></small></div>
 <p id="item-details-error" role="alert"></p>
 <div class="actions"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="primary">Save changes</button></div>
 </form></dialog><dialog id="purchase-dialog"><form id="purchase-form" novalidate><h2>New purchase request</h2><div id="purchase-lines"></div><div id="purchase-draft"></div><template id="purchase-line-template"><fieldset><legend></legend><label>Item code or description<input name="item" list="purchase-items" required maxlength="180"></label><label>Quantity<input name="qty" type="number" step="any" min="0.00000001" required></label><label>Unit of measure<input name="uom" maxlength="24" required></label><label>Production line<input name="production_line" autocomplete="off" placeholder="Type to search (optional)" maxlength="305"></label><div data-line-results></div></fieldset></template><datalist id="purchase-items"></datalist><button type="button" id="purchase-add-line">＋ Add item</button><label>Reason for purchase (optional)<textarea name="reason" maxlength="500"></textarea></label><p id="purchase-error" role="alert"></p><div class="actions"><button type="button" onclick="this.closest('dialog').close()">Cancel</button> <button type="submit" class="primary">Submit request</button></div></form></dialog><dialog id="cloudmemberdialog"></dialog><script src="xlsx.full.min.js"></script><script src="jsQR.js"></script><link rel="stylesheet" href="/print-header.css"><script src="/print-header.js"></script><script defer src="qr-generator.js"></script><script defer src="department-expense.js"></script><script defer src="inventory-labels.js"></script><script src="item-photos.js"></script><script>
@@ -198,6 +199,14 @@ function refreshMachineCategories(){
  const names=new Set([...departmentMaster.flatMap(d=>d.lines),...db.items.map(i=>i.machineCategory)].filter(Boolean));
  $('machine-categories').innerHTML=[...names].sort((a,b)=>a.localeCompare(b)).map(name=>`<option value="${esc(name)}"></option>`).join('');
 }
+function itemOpeningBalance(item,transactions){
+ if(Number.isFinite(item.openingCorrection?.openingQty))return item.openingCorrection.openingQty;
+ let net=0;
+ for(const tx of transactions){
+   if(tx.item===item.id && !tx.cancelledAt && tx.affectsStock!==false)net+=tx.type==='in'?tx.qty:-tx.qty;
+ }
+ return stockNumber(item.qty-net);
+}
 function editItemDetails(code) {
  const original=db.items.find(i=>i.id===code);
  if(!original || !['admin','manager'].includes(document.body?.dataset?.role))return;
@@ -208,6 +217,15 @@ function editItemDetails(code) {
    previous[key]=original[key]??'';
    form.elements.namedItem(key).value=previous[key];
  }
+ const admin=document.body.dataset.role==='admin';
+ const opening=form.elements.namedItem('openingBalance');
+ const baseline=itemOpeningBalance(original,db.tx), initialQty=original.qty;
+ $('item-opening-fields').classList.toggle('hidden',!admin);
+ opening.disabled=!admin;
+ opening.value=admin && baseline>=0?String(baseline):'';
+ const projected=()=>stockNumber(initialQty+(opening.valueAsNumber-baseline));
+ opening.oninput=()=>{$('item-opening-result').textContent=(opening.value===''?initialQty:projected())+' '+(original.uom||'')};
+ opening.oninput();
  $('item-details-code').textContent=original.id;
  $('item-details-error').textContent='';
  form.onsubmit=async event=>{
@@ -221,7 +239,21 @@ function editItemDetails(code) {
    for(const key of fields)item[key]=form.elements.namedItem(key).value.trim();
    if(!item.name || !item.uom){$('item-details-error').textContent='Enter a description and unit of measure.';return}
    submit.disabled=true;
-   try{await cloudSave(next);dialog.close();render();toast('Item details saved.')}
+   let kind='save';
+   if(admin && opening.value!=='' && opening.valueAsNumber!==baseline){
+     if(item.qty!==initialQty || itemOpeningBalance(item,next.tx)!==baseline){
+       submit.disabled=false;$('item-details-error').textContent='Stock changed. Reopen the item before changing its opening balance.';return;
+     }
+     const finalQty=projected();
+     if(!Number.isFinite(finalQty)||finalQty<0){
+       submit.disabled=false;$('item-details-error').textContent='Opening balance would leave negative physical stock.';return;
+     }
+     item.qty=finalQty;
+     if(item.openingCorrection)item.openingCorrection.openingQty=opening.valueAsNumber;
+     (next.openingCorrections ||= []).push({time:new Date().toISOString(),source:'item-edit',changes:[{id:code,previousQty:initialQty,previousOpeningQty:baseline,openingQty:opening.valueAsNumber,finalQty}]});
+     kind='opening';
+   }
+   try{await cloudSave(next,kind);dialog.close();render();toast('Item details saved.')}
    catch(error){$('item-details-error').textContent=error.message}
    finally{submit.disabled=false}
  };

@@ -3,6 +3,10 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Opening balance|الرصيد الافتتاحي
+Resulting physical stock|الرصيد الفعلي بعد التعديل
+Stock changed. Reopen the item before changing its opening balance.|تغير المخزون. أعد فتح الصنف قبل تعديل رصيده الافتتاحي.
+Opening balance would leave negative physical stock.|سيؤدي الرصيد الافتتاحي إلى رصيد فعلي سالب.
 Store issue requests|طلبات الصرف من المخزن
 Send to Store Keeper|إرسال إلى أمين المخزن
 Send to Purchaser|إرسال إلى المشتري
