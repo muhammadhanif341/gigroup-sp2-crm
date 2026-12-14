@@ -87,9 +87,8 @@ let purchaseListVersion = 0;
 let purchasePrintRows = new Map();
 let selectedPurchases=new Set();
 let purchaseSelectionOwner='';
-function purchasedCell(row,line,index,required){
+function purchasedCell(row,index,required,bought){
   if(!required)return '<td>—</td>';
-  const bought=row.store_stage==='purchased'?required:line.purchasedQty||0;
   const status=bought>=required?'Purchased':bought?'Partial':'Pending';
   const canBuy=bought<required && ['admin','purchaser'].includes(crmUser.role);
   return `<td><div class="pr-issue-summary">
@@ -110,7 +109,7 @@ function openPurchaseQuantity(row,index){
     ${item?`<p data-item-description>${esc(item.name)}</p>`:''}
     <p>${ar?'تم الشراء':'Purchased'} · ${esc(bought)} / ${esc(required)} ${esc(line.uom)}</p>
     <label>${ar?'إجمالي الكمية المشتراة حتى الآن':'Total purchased so far'}
-      <input name="total" type="number" step="any" min="${bought}" max="${required}" required autofocus>
+      <input name="total" type="number" step="any" min="${bought}" required autofocus>
     </label>
     <p role="alert"></p>
     <div class="actions"><button type="button">Cancel</button><button class="primary" type="submit">Save</button></div>
@@ -155,7 +154,7 @@ function purchaseItemsTable(request,combined=false,register=false) {
     const description=master?.name || (code ? '' : line.item);
     const issued=row.store_issued?.[index]||0;
     const remaining=remainingPR(row,line,index);
-    const purchased=row.store_stage==='purchased'?remaining:line.purchasedQty||0;
+    const purchased=Math.max(line.purchasedQty||0,row.store_stage==='purchased'?remaining:0);
     const balance=progress?Math.max(0,Number((remaining-purchased).toFixed(8))):remaining;
     let issuedCell=esc(issued);
     if(split && register){
@@ -163,7 +162,7 @@ function purchaseItemsTable(request,combined=false,register=false) {
       issuedCell=`<div class="pr-issue-summary"><strong>${esc(issued)}</strong><span class="pr-issue-badge" data-issue-status="${status}" data-term>${status}</span></div>`;
     }
     const requestCells=combined?`<td>PR-${esc(row.number)}</td><td>${esc(row.requester)}</td>`:'';
-    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td>${showAvailable?`<td>${esc(master?.uom?.toLowerCase()===line.uom?.toLowerCase()?master?.qty??0:0)}</td>`:''}${split?`<td>${issuedCell}</td><td>${esc(balance)}</td>`:''}${progress?purchasedCell(row,line,index,remaining):''}<td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
+    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td>${showAvailable?`<td>${esc(master?.uom?.toLowerCase()===line.uom?.toLowerCase()?master?.qty??0:0)}</td>`:''}${split?`<td>${issuedCell}</td><td>${esc(balance)}</td>`:''}${progress?purchasedCell(row,index,remaining,purchased):''}<td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
   }));
   const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description',split?'Requested':'Quantity',...(showAvailable?['Available stock']:[]),...(split?['Issued by Store','Remaining']:[]),...(progress?['Purchased']:[]),'Unit','Production line'];
   return `<table class="purchase-items${combined?' combined-items':''}"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;

@@ -46,14 +46,16 @@ test('partial purchases use remaining demand and keep filtered purchaser indices
   const buy=(role,index,qty,revision=row.edit_revision)=>purchaseRequests(pool,{role},'PATCH',
     {id,action:'purchase-line',index,qty,revision});
   await assert.rejects(buy('applicant',0,2),{status:403});
-  await assert.rejects(buy('purchaser',0,6),{status:422});
+  await assert.rejects(buy('admin',0,6),{status:422});
   await buy('purchaser',0,2);
   assert.equal(row.lines[1].purchasedQty,2);
   assert.equal(row.store_stage,'purchaser');
   await assert.rejects(buy('admin',1,4,1),{status:409});
-  await buy('admin',1,5);
+  await buy('admin',1,8);
+  assert.equal(row.lines[1].purchasedQty,8);
   assert.equal(row.store_stage,'purchaser');
-  await buy('purchaser',1,1);
+  await buy('purchaser',1,3);
+  assert.equal(purchaserCopy(row).lines[1].purchasedQty,3);
   assert.equal(row.store_stage,'purchased');
   assert.deepEqual(row.store_issued,[5,2]);
 });
