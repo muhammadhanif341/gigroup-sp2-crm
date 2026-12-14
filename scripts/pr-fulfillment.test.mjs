@@ -28,3 +28,32 @@ test('link a past issue once while preserving quantities and historical details'
  assert.equal(item.qty,0);assert.deepEqual(row.store_issued,[12]);assert.equal(purchaserCopy(row),null);
  const {prLine,...after}=issue;assert.deepEqual(after,original);assert.equal(prLine.number,7);
 });
+
+test('partial purchases use remaining demand and keep filtered purchaser indices aligned',async()=>{
+  const {purchaseRequests}=await import('../lib/purchase-requests.mjs');
+  const id='11111111-1111-1111-1111-111111111111';
+  const row={id,store_stage:'purchaser',store_issued:[5,2],edit_revision:1,
+    lines:[{item:'A',qty:5,uom:'PCS'},{item:'B',qty:7,uom:'PCS'},{item:'C',qty:1,uom:'PCS'}]};
+  const pool={async query(sql,args){
+    if(sql.startsWith('SELECT'))return {rows:[structuredClone(row)]};
+    assert.match(sql,/UPDATE crm_purchase_requests SET lines/);
+    if(args[1]!==row.edit_revision)return {rowCount:0};
+    row.lines=JSON.parse(args[2]);
+    row.store_stage=args[3];
+    row.edit_revision++;
+    return {rowCount:1};
+  }};
+  const buy=(role,index,qty,revision=row.edit_revision)=>purchaseRequests(pool,{role},'PATCH',
+    {id,action:'purchase-line',index,qty,revision});
+  await assert.rejects(buy('applicant',0,2),{status:403});
+  await assert.rejects(buy('purchaser',0,6),{status:422});
+  await buy('purchaser',0,2);
+  assert.equal(row.lines[1].purchasedQty,2);
+  assert.equal(row.store_stage,'purchaser');
+  await assert.rejects(buy('admin',1,4,1),{status:409});
+  await buy('admin',1,5);
+  assert.equal(row.store_stage,'purchaser');
+  await buy('purchaser',1,1);
+  assert.equal(row.store_stage,'purchased');
+  assert.deepEqual(row.store_issued,[5,2]);
+});

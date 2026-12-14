@@ -3,6 +3,8 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Mark all purchased|تأكيد شراء جميع الأصناف
+Partially purchased|تم الشراء جزئيًا
 Mark purchased|تأكيد إتمام الشراء
 Purchased|تم الشراء
 Link existing Stock Out|ربط حركة صرف سابقة

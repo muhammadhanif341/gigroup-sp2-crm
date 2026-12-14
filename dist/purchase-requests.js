@@ -80,15 +80,73 @@ function selectPastIssue(card,row,line,index,item){
 }
 function remainingPR(row,line,index){return Math.max(0,Number((Number(line.qty)-(row.store_issued?.[index]||0)).toFixed(8)))}
 function prStage(row){
+ if(row.store_stage==='purchaser' && row.lines?.some(line=>line.purchasedQty))return 'Partially purchased';
  return ({store:'Awaiting store issue',purchaser:'Sent to purchaser',purchased:'Purchased',fulfilled:'Fulfilled from Store'})[row.store_stage]||row.status;
 }
 let purchaseListVersion = 0;
 let purchasePrintRows = new Map();
 let selectedPurchases=new Set();
 let purchaseSelectionOwner='';
+function purchasedCell(row,line,index,required){
+  if(!required)return '<td>—</td>';
+  const bought=row.store_stage==='purchased'?required:line.purchasedQty||0;
+  const status=bought>=required?'Purchased':bought?'Partial':'Pending';
+  const canBuy=bought<required && ['admin','purchaser'].includes(crmUser.role);
+  return `<td><div class="pr-issue-summary">
+    <strong dir="ltr">${esc(bought)} / ${esc(required)}</strong>
+    <span class="pr-issue-badge" data-issue-status="${status}" data-term>${status}</span>
+    ${canBuy?`<button type="button" data-buy-line="${index}" data-id="${esc(row.id)}">Mark purchased</button>`:''}
+  </div></td>`;
+}
+function openPurchaseQuantity(row,index){
+  const line=(row.lines||[row])[index];
+  const required=remainingPR(row,line,index);
+  const bought=line.purchasedQty||0;
+  const dialog=document.createElement('dialog');
+  const ar=document.documentElement.lang==='ar';
+  const item=db.items.find(item=>item.id===line.item);
+  dialog.innerHTML=`<form>
+    <h2>PR-${esc(row.number)} · ${esc(line.item)}</h2>
+    ${item?`<p data-item-description>${esc(item.name)}</p>`:''}
+    <p>${ar?'تم الشراء':'Purchased'} · ${esc(bought)} / ${esc(required)} ${esc(line.uom)}</p>
+    <label>${ar?'إجمالي الكمية المشتراة حتى الآن':'Total purchased so far'}
+      <input name="total" type="number" step="any" min="${bought}" max="${required}" required autofocus>
+    </label>
+    <p role="alert"></p>
+    <div class="actions"><button type="button">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>`;
+  const form=dialog.querySelector('form');
+  const save=form.querySelector('[type=submit]');
+  form.querySelector('[type=button]').onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(save.disabled)return;
+    const qty=form.elements.total.valueAsNumber;
+    const message=form.querySelector('[role=alert]');
+    if(qty<=bought){
+      message.textContent=ar?'أدخل إجماليًا أكبر من السابق':'Enter a total higher than the previous quantity.';
+      return;
+    }
+    save.disabled=true;
+    try{
+      const body={id:row.id,revision:row.edit_revision,action:'purchase-line',index,qty};
+      await crmRequest('purchase-requests',{method:'PATCH',body:JSON.stringify(body)});
+      dialog.close();
+      await loadPurchases();
+    }catch(error){
+      message.textContent=error.message;
+      save.disabled=false;
+      if(error.status===409)await loadPurchases(true);
+    }
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function purchaseItemsTable(request,combined=false,register=false) {
   const requests=combined?request:[request];
   const split=!combined && request.store_stage && crmUser.role!=='purchaser';
+  const progress=register && ['purchaser','purchased'].includes(request.store_stage);
   const showAvailable=register && crmUser.role==='admin';
   let serial=0;
   const rows=requests.flatMap(row=>(row.lines || [row]).map((line,index)=>{
@@ -97,15 +155,17 @@ function purchaseItemsTable(request,combined=false,register=false) {
     const description=master?.name || (code ? '' : line.item);
     const issued=row.store_issued?.[index]||0;
     const remaining=remainingPR(row,line,index);
+    const purchased=row.store_stage==='purchased'?remaining:line.purchasedQty||0;
+    const balance=progress?Math.max(0,Number((remaining-purchased).toFixed(8))):remaining;
     let issuedCell=esc(issued);
     if(split && register){
       const status=issued<=0?'Not issued':remaining>0?'Partially issued':'Issued';
       issuedCell=`<div class="pr-issue-summary"><strong>${esc(issued)}</strong><span class="pr-issue-badge" data-issue-status="${status}" data-term>${status}</span></div>`;
     }
     const requestCells=combined?`<td>PR-${esc(row.number)}</td><td>${esc(row.requester)}</td>`:'';
-    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td>${showAvailable?`<td>${esc(master?.uom?.toLowerCase()===line.uom?.toLowerCase()?master?.qty??0:0)}</td>`:''}${split?`<td>${issuedCell}</td><td>${esc(remaining)}</td>`:''}<td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
+    return `<tr><td>${++serial}</td>${requestCells}<td>${esc(code || '—')}</td><td data-item-description>${esc(description || '—')}</td><td>${esc(line.qty)}</td>${showAvailable?`<td>${esc(master?.uom?.toLowerCase()===line.uom?.toLowerCase()?master?.qty??0:0)}</td>`:''}${split?`<td>${issuedCell}</td><td>${esc(balance)}</td>`:''}${progress?purchasedCell(row,line,index,remaining):''}<td data-term>${esc(line.uom)}</td><td data-term>${esc(line.production_line || row.production_line || '—')}</td></tr>`;
   }));
-  const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description',split?'Requested':'Quantity',...(showAvailable?['Available stock']:[]),...(split?['Issued by Store','Remaining']:[]),'Unit','Production line'];
+  const headers=['Sr.',...(combined?['Request number','Applicant']:[]),'Item code','Description',split?'Requested':'Quantity',...(showAvailable?['Available stock']:[]),...(split?['Issued by Store','Remaining']:[]),...(progress?['Purchased']:[]),'Unit','Production line'];
   return `<table class="purchase-items${combined?' combined-items':''}"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 function outstandingPurchase(row) {
@@ -170,7 +230,7 @@ async function loadPurchases(quiet=false) {
         ${((row.status==='Pending' && (canReview || row.requester_id===crmUser.id)) || (row.status==='Approved' && crmUser.role==='admin')) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
         ${crmUser.role==='admin' && !row.store_stage && ['Pending','Approved'].includes(row.status) ? `<button type="button" data-route-pr="store" data-id="${esc(row.id)}">Send to Store Keeper</button>` : ''}
         ${crmUser.role==='admin' && (row.store_stage==='store'||(!row.store_stage&&row.status==='Pending')) ? `<button type="button" data-route-pr="purchaser" data-id="${esc(row.id)}">Send to Purchaser</button>` : ''}
-        ${crmUser.role==='admin' && row.store_stage==='purchaser' ? `<button type="button" data-complete-purchase="${esc(row.id)}">Mark purchased</button>` : ''}
+        ${crmUser.role==='admin' && row.store_stage==='purchaser' ? `<button type="button" data-complete-purchase="${esc(row.id)}">Mark all purchased</button>` : ''}
         ${canReview && row.status==='Pending' ? `<button type="button" data-id="${esc(row.id)}" data-decision="Approved" ${crmUser.role==='admin'?'hidden':''}>Approve</button><button type="button" data-id="${esc(row.id)}" data-decision="Rejected">Reject</button>` : ''}
         ${!row.store_issued?.some(Boolean) && (canReview || (row.requester_id===crmUser.id && row.status==='Pending')) ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
       </footer>
@@ -350,6 +410,12 @@ $('purchase-list').onclick=async event=>{
   if(edit){
     const row=purchasePrintRows.get(edit.dataset.editPr);
     if(row) newPurchase(row);
+    return;
+  }
+  const buy=event.target.closest('button[data-buy-line]');
+  if(buy){
+    const row=purchasePrintRows.get(buy.dataset.id);
+    if(row)openPurchaseQuantity(row,Number(buy.dataset.buyLine));
     return;
   }
   const complete=event.target.closest('button[data-complete-purchase]');
