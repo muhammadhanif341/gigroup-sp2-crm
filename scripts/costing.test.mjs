@@ -56,10 +56,12 @@ test('editing one receipt cannot price an unknown opening balance',()=>{
   assert.equal(s.items[0].avgCost,undefined);
 });
 
-test('non-admin state and audit hide prices and preserve them across saves', () => {
+test('only admins and read-only viewers see prices in state and audit records', () => {
   const data = {items:[{id:'A',qty:2,avgCost:0}],tx:[{id:'T',invoicePrice:17,audit:[{before:{invoicePrice:9},after:{invoicePrice:17}}]}]};
   assert.deepEqual(visibleState(data,'admin'),data);
-  for (const role of ['manager','storekeeper','applicant']) {
+  assert.deepEqual(visibleState(data,'viewer'),data);
+  assert.throws(()=>restorePrivateCosts(data,structuredClone(data),'viewer'),{status:403});
+  for (const role of ['manager','storekeeper','applicant','purchaser']) {
     const next = visibleState(data,role);
     assert.deepEqual(next,{items:[{id:'A',qty:2}],tx:[{id:'T',audit:[{before:{},after:{}}]}]});
     restorePrivateCosts(data,next,role);
