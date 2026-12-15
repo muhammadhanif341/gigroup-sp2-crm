@@ -101,3 +101,11 @@ body.offline-stock-out #offline-desk {display:block!important;max-width:48rem;ma
 }
 
 #purchase-list [data-buy-line] { padding: 6px 10px; font-size: .8rem; white-space: nowrap; }
+
+body[data-role="viewer"] :is(
+  #nav button[onclick="go('Team')"],
+  .workspace-tools, #stock-page-actions button[onclick^="openForm"],
+  #inventoryimportbutton, #stockinimportbutton, #stockoutimportbutton,
+  #sapcompletebutton, #additembutton, #new-purchase-button,
+  .entryactions [data-edit], .entryactions .danger
+) { display: none !important; }

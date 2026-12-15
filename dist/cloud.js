@@ -15,6 +15,7 @@ async function crmRequest(action,options={}) {
 }
 function crmStatus(text){document.getElementById('cloudstatus').textContent=text}
 async function cloudSave(next,kind='save',photo,issue) {
+  if(crmUser?.role==='viewer')throw Error('General Department has read-only access.');
   if(crmBusy)throw Error('A save is already in progress. Please wait.');
   const prLine=issue && document.getElementById('entryform')?.dataset?.prLine ? JSON.parse(document.getElementById('entryform').dataset.prLine) : null;
   if(prLine && (!navigator.onLine||offlineIssues.desk))throw Error('Connect to confirm a purchase request handover.');
@@ -111,7 +112,7 @@ async function crmStart(){
     crmUser=result.user;
     if(typeof offlineIssues!=='undefined')offlineIssues.activate(crmUser);
     page=({storekeeper:'Stock Out',applicant:'Purchase Requests',purchaser:'Purchase Requests'})[crmUser.role] || 'Dashboard';
-    document.getElementById('clouduser').textContent=crmUser.name+' · '+crmUser.role;
+    document.getElementById('clouduser').textContent=crmUser.name+' · '+(crmUser.role==='viewer'?'General Department (Read only)':crmUser.role);
     db=result.data;crmRevision=result.revision;crmConfirmed=structuredClone(db);crmReady=true;
     if(!db.items.length&&!db.tx.length&&(crmLegacy.items.length||crmLegacy.tx.length)&&crmUser.role==='admin'){
       crmPanel('Transfer your existing records',`<p>This browser has <strong>${crmLegacy.items.length} inventory items</strong> and <strong>${crmLegacy.tx.length} stock entries</strong>. The company database is empty.</p><p>Transfer these records once so your other devices can use them. Physical quantities and history stay the same.</p><button id="cloudtransfer" class="primary">Transfer to company database</button><button id="cloudempty" style="margin-top:12px">Start with empty company records</button>`);
@@ -144,10 +145,10 @@ async function crmRenderTeam(){
   if(crmUser.role!=='admin'){panel.innerHTML='<div class="panelhead"><h2>Company access</h2></div><p style="padding:22px">Ask the administrator to manage employee accounts.</p>';return}
   try{
     const {members}=await crmRequest('members');
-    panel.innerHTML=`<div class="panelhead"><h2>Employee accounts</h2><button class="primary" onclick="crmAddMember()">＋ Add employee</button></div>${members.map(m=>`<div class="member"><div><strong>${esc(m.name)}</strong>${m.password_reset_requested_at?'<p class="pill">Password reset requested</p>':''}<div class="role">${esc(m.email)} · ${esc(m.role)} · ${m.active?'Active':'Disabled'}</div></div>${m.role==='admin'?'<span class="pill">Administrator</span>':`<div class="actions"><button type="button" data-id="${esc(m.id)}" data-role="${esc(m.role)}" data-name="${esc(m.name)}" onclick="crmEditRole(this)">Edit role</button><button type="button" data-id="${esc(m.id)}" data-email="${esc(m.email)}" onclick="crmResetPassword(this)">Reset password</button><button data-id="${esc(m.id)}" data-active="${!m.active}" onclick="crmToggleMember(this)">${m.active?'Disable access':'Enable access'}</button></div>`}</div>`).join('')}`;
+    panel.innerHTML=`<div class="panelhead"><h2>Employee accounts</h2><button class="primary" onclick="crmAddMember()">＋ Add employee</button></div>${members.map(m=>`<div class="member"><div><strong>${esc(m.name)}</strong>${m.password_reset_requested_at?'<p class="pill">Password reset requested</p>':''}<div class="role">${esc(m.email)} · ${esc(m.role==='viewer'?'General Department (Read only)':m.role)} · ${m.active?'Active':'Disabled'}</div></div>${m.role==='admin'?'<span class="pill">Administrator</span>':`<div class="actions"><button type="button" data-id="${esc(m.id)}" data-role="${esc(m.role)}" data-name="${esc(m.name)}" onclick="crmEditRole(this)">Edit role</button><button type="button" data-id="${esc(m.id)}" data-email="${esc(m.email)}" onclick="crmResetPassword(this)">Reset password</button><button data-id="${esc(m.id)}" data-active="${!m.active}" onclick="crmToggleMember(this)">${m.active?'Disable access':'Enable access'}</button></div>`}</div>`).join('')}`;
   }catch(e){panel.textContent=e.message}
 }
-const employeeRoleOptions='<option value="purchaser">Purchaser — view and print approved requests</option><option value="applicant">Applicant — submit and track own purchase requests</option><option value="storekeeper">Storekeeper — new movements, view stock</option><option value="manager">Manager — inventory, edit, SAP completion</option>';
+const employeeRoleOptions='<option value="viewer">General Department (Read only)</option><option value="purchaser">Purchaser — view and print approved requests</option><option value="applicant">Applicant — submit and track own purchase requests</option><option value="storekeeper">Storekeeper — new movements, view stock</option><option value="manager">Manager — inventory, edit, SAP completion</option>';
 function crmResetPassword(button){
   const dialog=document.getElementById('cloudmemberdialog');
   const {id,email}=button.dataset;

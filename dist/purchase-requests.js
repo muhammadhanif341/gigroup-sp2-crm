@@ -224,14 +224,14 @@ async function loadPurchases(quiet=false) {
       <small>Requested by ${esc(row.requester)} · ${esc(new Date(row.created_at).toLocaleDateString())}</small>
       ${row.reviewer ? `<small>Reviewed by ${esc(row.reviewer)} · ${esc(new Date(row.reviewed_at).toLocaleDateString())}</small>` : ''}
       <footer class="pr-register-actions">
-        ${crmUser.role==='purchaser' ? `<button type="button" data-view-pr="${esc(row.id)}">View</button>` : ''}
+        ${['purchaser','viewer'].includes(crmUser.role) ? `<button type="button" data-view-pr="${esc(row.id)}">View</button>` : ''}
         <button type="button" data-print-pr="${esc(row.id)}" aria-label="Print / Save PDF">Print<span> / Save PDF</span></button>
-        ${((row.status==='Pending' && (canReview || row.requester_id===crmUser.id)) || (row.status==='Approved' && crmUser.role==='admin')) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
+        ${((row.status==='Pending' && (canReview || (crmUser.role!=='viewer' && row.requester_id===crmUser.id))) || (row.status==='Approved' && crmUser.role==='admin')) ? `<button type="button" data-edit-pr="${esc(row.id)}">Edit</button>` : ''}
         ${crmUser.role==='admin' && !row.store_stage && ['Pending','Approved'].includes(row.status) ? `<button type="button" data-route-pr="store" data-id="${esc(row.id)}">Send to Store Keeper</button>` : ''}
         ${crmUser.role==='admin' && (row.store_stage==='store'||(!row.store_stage&&row.status==='Pending')) ? `<button type="button" data-route-pr="purchaser" data-id="${esc(row.id)}">Send to Purchaser</button>` : ''}
         ${crmUser.role==='admin' && row.store_stage==='purchaser' ? `<button type="button" data-complete-purchase="${esc(row.id)}">Mark all purchased</button>` : ''}
         ${canReview && row.status==='Pending' ? `<button type="button" data-id="${esc(row.id)}" data-decision="Approved" ${crmUser.role==='admin'?'hidden':''}>Approve</button><button type="button" data-id="${esc(row.id)}" data-decision="Rejected">Reject</button>` : ''}
-        ${!row.store_issued?.some(Boolean) && (canReview || (row.requester_id===crmUser.id && row.status==='Pending')) ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
+        ${!row.store_issued?.some(Boolean) && (canReview || ((crmUser.role!=='viewer' && row.requester_id===crmUser.id) && row.status==='Pending')) ? `<button type="button" class="danger" data-delete-pr="${esc(row.id)}" aria-label="Delete request">Delete<span> request</span></button>` : ''}
       </footer>
     </article>`).join('') || '<p>No purchase requests yet.</p>');
     syncPurchaseSelection();

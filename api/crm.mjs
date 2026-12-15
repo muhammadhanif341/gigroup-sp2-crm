@@ -8,7 +8,7 @@ import { previewHistoryStock, applyHistoryStock } from '../lib/history-stock.mjs
 import { applyCosting, recoverMissingCosts, visibleState, restorePrivateCosts } from '../lib/costing.mjs';
 import { appendStockOut, validateState, validateTransition } from '../lib/state.mjs';
 function error(message, status=400) { const e=Error(message); e.status=status; throw e; }
-const employeeRoles=['manager','storekeeper','applicant','purchaser'];
+const employeeRoles=['manager','storekeeper','applicant','purchaser','viewer'];
 const json=(res,status,data)=>res.status(status).json(data);
 export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
@@ -53,6 +53,9 @@ export default async function handler(req,res) {
     }
     const user=await member(req,rt);
     res.setHeader('X-CRM-Role',user.role);
+    if(user.role==='viewer' && (req.method!=='GET' || !['me','state','item-photo','purchase-requests'].includes(action))){
+      error('General Department has read-only access.',403);
+    }
     const startupUser=action==='state' && url.searchParams.get('startup')==='1' ? {user} : {};
     if(action==='purchase-requests') return json(res,200,await purchaseRequests(pool,user,req.method,body));
     if(action==='store-queue' && req.method==='GET'){

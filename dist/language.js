@@ -3,6 +3,8 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+General Department (Read only)|القسم العام (للقراءة فقط)
+General Department has read-only access.|صلاحية القسم العام للقراءة فقط.
 Mark all purchased|تأكيد شراء جميع الأصناف
 Partially purchased|تم الشراء جزئيًا
 Mark purchased|تأكيد إتمام الشراء
