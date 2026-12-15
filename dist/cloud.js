@@ -149,27 +149,64 @@ async function crmRenderTeam(){
   }catch(e){panel.textContent=e.message}
 }
 const employeeRoleOptions='<option value="viewer">General Department (Read only)</option><option value="purchaser">Purchaser — view and print approved requests</option><option value="applicant">Applicant — submit and track own purchase requests</option><option value="storekeeper">Storekeeper — new movements, view stock</option><option value="manager">Manager — inventory, edit, SAP completion</option>';
+function crmChangePassword(){
+  if(!crmReady || !crmUser)return;
+  closeMobileNavigation();
+  crmPasswordDialog();
+}
 function crmResetPassword(button){
+  crmPasswordDialog(button.dataset);
+}
+function crmPasswordDialog(employee){
   const dialog=document.getElementById('cloudmemberdialog');
-  const {id,email}=button.dataset;
-  dialog.innerHTML=`<form><h2>Reset password</h2><p>${esc(email)}</p><label>New password<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><label>Confirm new password<input name="confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><p role="alert"></p><div class="actions"><button type="button">Cancel</button><button class="primary">Reset password</button></div></form>`;
+  const title=employee?'Reset password':'Change password';
+  const email=employee?employee.email:crmUser.email;
+  dialog.innerHTML=`<form>
+    <h2>${title}</h2><p>${esc(email)}</p>
+    ${employee?'':`<label>Current password<input name="current" type="password" required maxlength="128" autocomplete="current-password" autofocus></label>`}
+    <label>New password<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+    <label>Confirm new password<input name="confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+    ${employee?'':'<p class="formintro">Use at least 8 characters. Other devices will be signed out.</p>'}
+    <p role="alert"></p>
+    <div class="actions"><button type="button">Cancel</button><button class="primary">${title}</button></div>
+  </form>`;
   const form=dialog.querySelector('form');
+  const cancel=form.querySelector('[type=button]');
+  const save=form.querySelector('.primary');
   dialog.addEventListener('close',()=>form.reset(),{once:true});
-  form.querySelector('[type=button]').onclick=()=>dialog.close();
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=event=>{if(save.disabled)event.preventDefault()};
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(save.disabled)return;
     const message=form.querySelector('[role=alert]');
     const password=form.elements.password.value;
     if(password!==form.elements.confirm.value){message.textContent='Passwords do not match.';return}
-    const save=form.querySelector('.primary');
-    save.disabled=true;
+    if(!employee && password===form.elements.current.value){
+      message.textContent='Choose a different new password.';
+      return;
+    }
+    message.textContent='';
+    save.disabled=cancel.disabled=true;
     try{
-      await crmRequest('employee-password',{method:'POST',body:JSON.stringify({id,password})});
+      if(employee){
+        await crmRequest('employee-password',{method:'POST',body:JSON.stringify({id:employee.id,password})});
+      }else{
+        const response=await fetch('/api/auth/change-password',{
+          method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({currentPassword:form.elements.current.value,newPassword:password,revokeOtherSessions:true})
+        });
+        const result=await response.json();
+        if(!response.ok){
+          if(result.code==='INVALID_PASSWORD')throw Error('Current password is incorrect.');
+          throw Error(result.message||'Password change failed. Please try again.');
+        }
+      }
       if(form.isConnected && dialog.open)dialog.close();
-      toast('Employee password reset.');
-      await crmRenderTeam();
+      toast(employee?'Employee password reset.':'Password changed.');
+      if(employee)await crmRenderTeam();
     }catch(error){message.textContent=error.message}
-    finally{save.disabled=false}
+    finally{save.disabled=cancel.disabled=false}
   };
   dialog.showModal();
 }

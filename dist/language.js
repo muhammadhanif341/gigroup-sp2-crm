@@ -174,6 +174,13 @@ Back to sign in|العودة إلى تسجيل الدخول
 Password reset requested|طلب إعادة تعيين كلمة المرور
 Enter your work email to request a password reset from your administrator.|أدخل بريد العمل لطلب إعادة تعيين كلمة المرور من المسؤول.
 If your employee account is active, your administrator will see your request. Contact them for your new password.|إذا كان حساب الموظف نشطًا، فسيظهر طلبك للمسؤول. تواصل معه للحصول على كلمة المرور الجديدة.
+Change password|تغيير كلمة المرور
+Current password|كلمة المرور الحالية
+Current password is incorrect.|كلمة المرور الحالية غير صحيحة.
+Use at least 8 characters. Other devices will be signed out.|استخدم ٨ أحرف على الأقل. سيتم تسجيل الخروج من الأجهزة الأخرى.
+Choose a different new password.|اختر كلمة مرور جديدة مختلفة عن الحالية.
+Password changed.|تم تغيير كلمة المرور.
+Password change failed. Please try again.|تعذر تغيير كلمة المرور. حاول مرة أخرى.
 Reset password|إعادة تعيين كلمة المرور
 New password|كلمة المرور الجديدة
 Confirm new password|تأكيد كلمة المرور الجديدة
