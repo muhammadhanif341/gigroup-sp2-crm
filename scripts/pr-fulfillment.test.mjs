@@ -59,3 +59,40 @@ test('partial purchases use remaining demand and keep filtered purchaser indices
   assert.equal(row.store_stage,'purchased');
   assert.deepEqual(row.store_issued,[5,2]);
 });
+
+test('admin selects an active applicant for new and edited requests, with ownership enforced',async()=>{
+  const {purchaseRequests}=await import('../lib/purchase-requests.mjs');
+  const admin={id:'owner',name:'Owner',role:'admin'};
+  const applicant={id:'staff',name:'Employee',role:'applicant'};
+  const body={id:'11111111-1111-1111-1111-111111111111',requesterId:applicant.id,lines:[{item:'A',qty:1,uom:'PCS'}]};
+  let record;
+  const pool={async query(sql,args){
+    if(sql.includes('JOIN crm_members')){
+      assert.match(sql,/m.active AND m.role='applicant'/);
+      return {rows:args[0]===applicant.id?[applicant]:[]};
+    }
+    if(sql.startsWith('INSERT')){
+      record={requester_id:args[5],requester:args[6],lines:body.lines,store_issued:[]};
+      return {rowCount:1};
+    }
+    if(sql.startsWith('UPDATE')){
+      assert.match(sql,/requester_id=COALESCE/);
+      record.requester_id=args[12]??record.requester_id;
+      record.requester=args[13]??record.requester;
+      return {rowCount:1};
+    }
+    if(sql.includes('edit_revision='))return {rows:[record]};
+    assert.match(sql,/AND requester_id=/);
+    return {rows:record.requester_id===args[0]?[record]:[]};
+  }};
+  await assert.rejects(purchaseRequests(pool,applicant,'POST',body),{status:403});
+  await assert.rejects(purchaseRequests(pool,admin,'POST',{...body,requesterId:'disabled'}),{status:422});
+  await purchaseRequests(pool,admin,'POST',body);
+  assert.equal(record.requester,applicant.name);
+  const own=async()=> (await purchaseRequests(pool,applicant,'GET',{})).requests.length;
+  assert.equal(await own(),1);
+  await purchaseRequests(pool,admin,'PUT',{...body,revision:0,requesterId:admin.id});
+  assert.equal(await own(),0);
+  await purchaseRequests(pool,admin,'PUT',{...body,revision:1});
+  assert.equal(await own(),1);
+});

@@ -237,8 +237,38 @@ async function loadPurchases(quiet=false) {
     syncPurchaseSelection();
   } catch (error) { if(version===purchaseListVersion) list.textContent=error.message; }
 }
+async function addApplicantSelector(form,row){
+  const label=document.createElement('label');
+  label.id='pr-applicant-field';
+  label.textContent='Applicant name';
+  const select=document.createElement('select');
+  select.name='requesterId';
+  select.dataset.original=row?.requester_id || crmUser.id;
+  select.add(new Option(row?.requester || crmUser.name,select.dataset.original));
+  select.disabled=true;
+  label.append(select);
+  form.querySelector('h2').after(label);
+  const admin=crmUser;
+  try{
+    const {members}=await crmRequest('members');
+    if(!label.isConnected || crmUser!==admin)return;
+    const applicants=members.filter(member=>member.active && member.role==='applicant');
+    applicants.push(admin);
+    applicants.sort((a,b)=>a.name.localeCompare(b.name));
+    for(const member of applicants){
+      const duplicate=applicants.some(other=>other.id!==member.id && other.name===member.name);
+      const name=duplicate?member.name+' ('+member.email+')':member.name;
+      if(member.id===select.dataset.original)select.options[0].text=name;
+      else select.add(new Option(name,member.id));
+    }
+    select.disabled=false;
+  }catch(error){
+    if(label.isConnected)$('purchase-error').textContent=error.message;
+  }
+}
 function newPurchase(row=null) {
   const form=$('purchase-form');
+  form.querySelector('#pr-applicant-field')?.remove();
   form.reset();
   $('purchase-lines').replaceChildren();
   resetPurchaseDraft();
@@ -256,6 +286,7 @@ function newPurchase(row=null) {
   }
   $('purchase-error').textContent='';
   $('purchase-items').innerHTML=db.items.map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
+  if(crmUser.role==='admin')addApplicantSelector(form,row);
   $('purchase-dialog').showModal();
 }
 function showPurchaseDescription(field) {
@@ -379,6 +410,8 @@ $('purchase-form').onsubmit=async event=>{
     if(!form.elements.reason.reportValidity()) return;
     const lines=entries.map(line=>({item:line.code || line.label,qty:line.qty,uom:line.uom,production_line:line.production_line}));
     const body={id:form.dataset.id,reason:form.elements.reason.value,lines};
+    const applicant=form.elements.requesterId;
+    if(applicant && applicant.value!==applicant.dataset.original)body.requesterId=applicant.value;
     const editing=form.dataset.revision!=='';
     if(editing) body.revision=Number(form.dataset.revision);
     await crmRequest('purchase-requests',{method:editing?'PUT':'POST',body:JSON.stringify(body)});
