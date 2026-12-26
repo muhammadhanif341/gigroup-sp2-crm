@@ -3,6 +3,15 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Update Missing Prices & Locations Only|تحديث الأسعار والمواقع الناقصة فقط
+Apply missing values|تطبيق القيم الناقصة
+Unit cost (SAR)|تكلفة الوحدة (ريال)
+New price (SAR)|السعر الجديد (ريال)
+New location|الموقع الجديد
+Item code *|رمز الصنف *
+Inventory changed. Review the refreshed preview.|تغير المخزون. راجع المعاينة المحدثة.
+Select separate columns for item code and price or location.|حدد أعمدة منفصلة لرمز الصنف والسعر أو الموقع.
+Match existing item codes only. Blank and zero prices are skipped. Existing values and quantities stay unchanged. A dash means no change.|تتم مطابقة رموز الأصناف الموجودة فقط. تُتجاهل الأسعار الفارغة والصفرية. تبقى القيم والكميات الحالية كما هي. تعني الشرطة عدم التغيير.
 General Department (Read only)|القسم العام (للقراءة فقط)
 General Department has read-only access.|صلاحية القسم العام للقراءة فقط.
 Mark all purchased|تأكيد شراء جميع الأصناف
