@@ -3,6 +3,12 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Update Low Stock Levels|تحديث حدود المخزون المنخفض
+Apply levels|تطبيق الحدود
+Current level|الحد الحالي
+New level|الحد الجديد
+Select separate item code and low stock level columns.|حدد عمودين منفصلين لرمز الصنف وحد المخزون المنخفض.
+Use Item No. and Low stock level. Blank levels are skipped. Zero alerts at zero stock. Only minimum levels change.|استخدم رقم الصنف وحد المخزون المنخفض. يتم تجاهل الخانات الفارغة. الصفر ينبه عند نفاد المخزون. تتغير الحدود الدنيا فقط.
 Update Missing Prices & Locations Only|تحديث الأسعار والمواقع الناقصة فقط
 Apply missing values|تطبيق القيم الناقصة
 Unit cost (SAR)|تكلفة الوحدة (ريال)

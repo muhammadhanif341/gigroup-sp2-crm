@@ -176,3 +176,12 @@
 #pr-store-rows section{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
 .pr-issue-line{padding:10px 0;overflow-wrap:anywhere}
 .pr-issue-line+.pr-issue-line{border-top:1px solid var(--line)}
+
+.stock-warning{display:none}
+@media screen {
+ #records.inventorytable .stock-warning{display:block;width:fit-content;max-width:100%;margin-top:4px;padding:3px 8px;border-radius:6px;background:#ae1926;color:#fff;font-size:12px;font-weight:600;line-height:1.5;animation:stock-alert 1.8s ease-in-out infinite}
+ @keyframes stock-alert{50%{opacity:.55;background:#75121b;box-shadow:0 0 0 3px #ef44444d}}
+}
+@media (prefers-reduced-motion:reduce){
+ #records.inventorytable .stock-warning{animation:none}
+}
