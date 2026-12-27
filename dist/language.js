@@ -8,7 +8,7 @@ Apply levels|تطبيق الحدود
 Current level|الحد الحالي
 New level|الحد الجديد
 Select separate item code and low stock level columns.|حدد عمودين منفصلين لرمز الصنف وحد المخزون المنخفض.
-Use Item No. and Low stock level. Blank levels are skipped. Zero alerts at zero stock. Only minimum levels change.|استخدم رقم الصنف وحد المخزون المنخفض. يتم تجاهل الخانات الفارغة. الصفر ينبه عند نفاد المخزون. تتغير الحدود الدنيا فقط.
+Use Item No. and Low stock level. Blank levels are skipped. Zero turns the alarm off. Only minimum levels change.|استخدم رقم الصنف وحد المخزون المنخفض. يتم تجاهل الخانات الفارغة. الصفر يوقف التنبيه. تتغير الحدود الدنيا فقط.
 Update Missing Prices & Locations Only|تحديث الأسعار والمواقع الناقصة فقط
 Apply missing values|تطبيق القيم الناقصة
 Unit cost (SAR)|تكلفة الوحدة (ريال)
@@ -233,6 +233,7 @@ Item photo (optional)|صورة الصنف (اختياري)
 Opening unit cost (SAR)|تكلفة الوحدة الافتتاحية (ريال)
 Opening quantity|الكمية الافتتاحية
 Low stock level|حد المخزون المنخفض
+Low stock level (0 = off)|حد المخزون المنخفض (0 لإيقاف التنبيه)
 Save item|حفظ الصنف
 Print QR label after saving|طباعة ملصق QR بعد الحفظ
 Stock In Form|نموذج استلام مواد
