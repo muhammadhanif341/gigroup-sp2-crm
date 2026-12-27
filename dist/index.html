@@ -5,7 +5,18 @@ dialog.movement{width:min(780px,94vw);max-height:90vh;padding:28px}dialog.moveme
 <div class="labels-layout"><div class="labels-editor"><form id="labels-add"><label>Item code or description<input id="labels-item" list="labels-options" autocomplete="off"></label><datalist id="labels-options"></datalist><button type="submit">Add to sheet</button></form>
 <div id="labels-lines"></div><p id="labels-error" role="alert"></p></div>
 <section class="labels-preview"><h3 id="labels-preview-heading">Print preview</h3><div id="labels-paper"><iframe id="labels-frame" title="A4 print preview" tabindex="-1"></iframe></div><div class="labels-pages"><button type="button" id="labels-prev" aria-label="Previous page">‹</button><output id="labels-page"></output><button type="button" id="labels-next" aria-label="Next page">›</button></div></section></div>
-<div class="actions"><button type="button" onclick="this.closest('dialog').close()">Close</button><button type="button" class="primary" onclick="printLabelSheet()">Print / Save PDF</button></div></dialog><button id="labels-resume" type="button" hidden aria-controls="labels-dialog">Resume QR labels</button><datalist id="machine-categories"></datalist><dialog id="item-details-dialog" aria-labelledby="item-details-title"><form id="item-details-form">
+<div class="actions"><button type="button" onclick="this.closest('dialog').close()">Close</button><button type="button" class="primary" onclick="printLabelSheet()">Print / Save PDF</button></div></dialog><button id="labels-resume" type="button" hidden aria-controls="labels-dialog">Resume QR labels</button><datalist id="machine-categories"></datalist><dialog id="stockmail" aria-labelledby="stockmailtitle" style="width:min(94vw,540px);max-height:90dvh;overflow:auto;padding:24px">
+<h2 id="stockmailtitle">Low stock email</h2>
+<p id="mailitem"></p>
+<label>Recipient email<input type="email" id="mailtoaddress" autocomplete="off" required maxlength="254" style="width:100%"></label>
+<p id="mailnote" role="status"></p>
+<textarea id="mailtext" dir="auto" readonly hidden aria-label="Email preview" style="width:100%;height:32vh;white-space:pre-wrap"></textarea>
+<div class="actions" style="flex-wrap:wrap">
+<button type="button" id="mailclose" onclick="document.getElementById('stockmail').close()">Close</button>
+<button type="button" id="maildiscard" class="hidden">Discard draft</button>
+<button type="button" id="mailnext" class="primary">Preview email</button>
+</div></dialog>
+<dialog id="item-details-dialog" aria-labelledby="item-details-title"><form id="item-details-form">
 <h2 id="item-details-title">Edit item details</h2><p id="item-details-code"></p>
 <label>Description<input name="name" required></label><label>Machine category<input name="machineCategory" list="machine-categories" maxlength="150"></label><label>Arabic description (optional)<input name="arabicName" dir="rtl" maxlength="300"></label>
 <label>Location<input name="location"></label>
@@ -117,9 +128,71 @@ let missingOnly=false;
 const fillTitle='Update Missing Prices & Locations Only';
 let levelMode=false;
 function isLowStock(item){return item.min>0 && item.qty<=item.min}
+function reviewStockEmail(item){
+  if(!canEditPrices())return;
+  const dialog=$('stockmail'),to=$('mailtoaddress'),note=$('mailnote'),preview=$('mailtext'),next=$('mailnext'),discard=$('maildiscard');
+  const ar=document.documentElement.lang==='ar';
+  const tr=(en,arabic)=>ar?arabic:en;
+  const session=Symbol();
+  dialog.mailSession=session;
+  let draft=null,busy=false;
+  $('mailitem').textContent=item;
+  to.value='';
+  function reset(){
+    draft=null;
+    preview.hidden=true;preview.value='';
+    to.disabled=false;next.classList.remove('hidden');discard.classList.add('hidden');
+    next.textContent=tr('Preview email','معاينة البريد');
+    note.textContent=tr('Nothing is sent without your approval.','لن يتم الإرسال دون موافقتك.');
+  }
+  reset();to.oninput=reset;
+  async function step(op){
+    if(busy||!canEditPrices()||!to.reportValidity())return;
+    busy=true;next.disabled=discard.disabled=to.disabled=true;
+    note.textContent=tr('Please wait…','يرجى الانتظار…');
+    try{
+      const result=await crmRequest('stock-mail',{method:'POST',body:JSON.stringify({item,op,to:to.value.trim(),token:draft?.token,approved:op==='approve'})});
+      if(dialog.mailSession!==session||!dialog.open)return;
+      draft=result;
+      const m=result.message;
+      discard.classList.add('hidden');
+      if(m){
+        to.value=m.to;
+        preview.hidden=false;
+        preview.value=(m.from?'From: '+m.from+'\n':'')+'To: '+m.to+'\nSubject: '+m.subject+'\n\n'+m.text;
+      }
+      if(result.status==='draft'){
+        to.disabled=false;
+        next.textContent=m.from?tr('Approve & Send','موافقة وإرسال'):tr('Approve & Open Mail','موافقة وفتح البريد');
+        note.textContent=m.from?tr('Review the recipient and message before sending.','راجع المستلم والرسالة قبل الإرسال.'):tr('After approval, press Send in your email app.','بعد الموافقة، اضغط إرسال في تطبيق البريد.');
+      }else if(result.status==='manual'){
+        next.textContent=tr('Mark as sent','تأكيد الإرسال');
+        discard.classList.remove('hidden');
+        note.textContent=tr('Confirm only after sending in your email app. If it did not open, copy the preview into your email app.','أكد بعد الإرسال فقط. إذا لم يفتح التطبيق، انسخ نص المعاينة إلى بريدك.');
+        if(op==='approve')location.href='mailto:'+encodeURIComponent(m.to).replace('%40','@')+'?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.text);
+      }else{
+        next.classList.add('hidden');
+        const messages={
+          sent:tr('Email already sent or marked sent for this low-stock period.','تم الإرسال أو تأكيده لهذه الفترة.'),
+          discarded:tr('Draft cleared. No email sent by CRM.','تم حذف المسودة دون إرسال من النظام.'),
+          rejected:tr('Email service rejected the request. Check setup and preview again.','رفضت الخدمة الطلب. تحقق من الإعدادات.'),
+          reserved:tr('Another admin has approved this draft.','اعتمد مسؤول آخر هذه المسودة.'),
+          sending:tr('Sending already requested. Check delivery before any further action.','تم طلب الإرسال. تحقق من وصول البريد.'),
+          unknown:tr('Delivery uncertain. Check the provider. Duplicate sending is blocked.','الإرسال غير مؤكد. تحقق من مزود البريد. تم منع التكرار.')
+        };
+        note.textContent=result.status==='sent'&&op==='approve'?tr('Accepted by email service.','قبلت خدمة البريد الرسالة.'):messages[result.status];
+      }
+    }catch(e){if(dialog.mailSession===session){reset();note.textContent=e.message}}
+    finally{if(dialog.mailSession===session){busy=false;next.disabled=discard.disabled=false}}
+  }
+  next.onclick=()=>step(!draft?'preview':draft.status==='manual'?'confirm-manual':'approve');
+  discard.onclick=()=>{if(confirm(tr('Clear this approval? Discard any unsent copy in your email app too.','إلغاء الموافقة؟ احذف المسودة من تطبيق البريد أيضاً.')))step('discard-manual')};
+  dialog.showModal();
+}
 function levelBadge(item){
   if(!isLowStock(item))return '';
-  return '<span class="stock-warning"><span>Low stock</span> ≤ '+esc(item.min)+'</span>';
+  return '<span class="stock-warning"><span>Low stock</span> ≤ '+esc(item.min)+'</span>'+
+    (canEditPrices()?`<button type="button" style="margin-top:6px;padding:5px 10px;font-size:12px" data-code="${esc(item.id)}" onclick="reviewStockEmail(this.dataset.code)">Email alert</button>`:'');
 }
 function buildLevelPlan(rows,codeCol,minCol,items){
   const plan={entries:[],errors:[],skipped:0,unmatched:0};

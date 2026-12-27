@@ -1,3 +1,4 @@
+import {stockMail,resetStockMail} from '../lib/stock-mail.mjs';
 import {recordPrIssue,linkExistingPrIssue} from '../lib/pr-fulfillment.mjs';
 import { correctGoodsIssue } from '../lib/sap-correction.mjs';
 import { saveItemPhoto } from '../lib/item-photos.mjs';
@@ -56,6 +57,11 @@ export default async function handler(req,res) {
     if(user.role==='viewer' && (req.method!=='GET' || !['me','state','item-photo','purchase-requests'].includes(action))){
       error('General Department has read-only access.',403);
     }
+    if(action==='stock-mail' && req.method==='POST'){
+      if(user.role!=='admin')error('Administrator approval required.',403);
+      await limit(pool,'stock-mail:'+user.id,40);
+      return json(res,200,await stockMail(pool,user,body));
+    }
     const startupUser=action==='state' && url.searchParams.get('startup')==='1' ? {user} : {};
     if(action==='purchase-requests') return json(res,200,await purchaseRequests(pool,user,req.method,body));
     if(action==='store-queue' && req.method==='GET'){
@@ -113,6 +119,7 @@ export default async function handler(req,res) {
           const applied=applyHistoryStock(rows[0].data,body.batchId,user.id,new Date().toISOString(),body.mode==='available'?'available':'strict');
           applyCosting(rows[0].data,applied.data,user.role);
           validateState(applied.data);
+          await resetStockMail(c,rows[0].data,applied.data);
           const {rows:updated}=await c.query('UPDATE crm_state SET data=$1,revision=revision+1,updated_at=now() WHERE id=1 RETURNING revision',[JSON.stringify(applied.data)]);
           await c.query('INSERT INTO crm_audit(user_id,kind,revision) VALUES($1,$2,$3)',[user.id,'history-stock:'+body.batchId,updated[0].revision]);
           await c.query('COMMIT');return json(res,200,{revision:updated[0].revision,entries:applied.preview.entries});
@@ -237,6 +244,7 @@ export default async function handler(req,res) {
         validateTransition(rows[0].data,body.data,user.role,body.kind);
         applyCosting(rows[0].data,body.data,user.role,body.kind);
         validateState(body.data);
+        await resetStockMail(c,rows[0].data,body.data);
         await saveItemPhoto(c,rows[0].data,body.data,body.photo);
         const {rows:updated}=await c.query('UPDATE crm_state SET data=$1,revision=revision+1,updated_at=now() WHERE id=1 RETURNING revision',[JSON.stringify(body.data)]);
         await c.query('INSERT INTO crm_audit(user_id,kind,revision) VALUES($1,$2,$3)',[user.id,body.kind,updated[0].revision]);

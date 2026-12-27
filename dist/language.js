@@ -3,6 +3,12 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Email alert|تنبيه بالبريد
+Low stock email|بريد المخزون المنخفض
+Recipient email|البريد الإلكتروني للمستلم
+Discard draft|حذف المسودة
+Preview email|معاينة البريد
+Email preview|معاينة البريد
 Update Low Stock Levels|تحديث حدود المخزون المنخفض
 Apply levels|تطبيق الحدود
 Current level|الحد الحالي
