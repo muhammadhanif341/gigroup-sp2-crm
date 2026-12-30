@@ -185,3 +185,19 @@
 @media (prefers-reduced-motion:reduce){
  #records.inventorytable .stock-warning{animation:none}
 }
+
+#dept-issues{width:min(1400px,96vw);max-width:96vw;max-height:94dvh;padding:clamp(14px,2vw,28px);overflow:auto;box-sizing:border-box}
+#dept-issues .di-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#dept-issues h2{font-size:20px;overflow-wrap:anywhere;margin:0}
+#dept-issues .di-filters{display:grid;grid-template-columns:1.3fr 1.35fr .65fr .8fr 1.25fr 1.2fr auto;gap:10px;margin-top:16px;align-items:end}
+#dept-issues label{min-width:0;font-size:12px;margin:0}
+#dept-issues :is(input,select){display:block;box-sizing:border-box;width:100%;margin-top:6px;height:42px;padding:8px}
+#dept-issues .di-grid{overflow:auto;max-height:54dvh;border:1px solid var(--line);border-radius:10px;margin:14px 0}
+#dept-issues table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}
+#dept-issues :is(th,td){padding:12px;text-align:start;font-size:12px;letter-spacing:normal}
+#dept-issues th{position:sticky;top:0;background:#263766;color:white;z-index:1}
+#dept-issues td:is(:nth-child(4),:nth-child(9),:last-child){min-width:165px;max-width:260px;white-space:normal;overflow-wrap:anywhere}
+#dept-issues :is(td,th):is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)){text-align:end;font-variant-numeric:tabular-nums}
+body:has(#dept-issues[open]){overflow:hidden}
+@media(max-width:1050px){#dept-issues .di-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){#dept-issues .di-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#dept-issues h2{font-size:16px}#dept-issues .di-filters button{grid-column:span 2}}

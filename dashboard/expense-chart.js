@@ -1,5 +1,6 @@
 import { h, render } from 'preact';
 import {MovementValueChart} from './movement-value.js';
+import { openIssues, closeIssues } from './department-issues.js';
 import Donut from './colorful-interactive-donut.js';
 import { departmentExpenses } from './expense-data.js';
 
@@ -19,7 +20,7 @@ function refresh() {
   movement.classList.toggle('show-movement-value', !panel.hidden);
   const ar = document.documentElement.lang === 'ar';
   render(panel.hidden ? null : h(MovementValueChart,{transactions:db.tx,ar}),valueChart);
-  if (panel.hidden) { render(null, panel); return; }
+  if (panel.hidden) { closeIssues(); render(null, panel); return; }
   const { entries, missing, total } = departmentExpenses(db.tx, db.departments || departmentMaster,
     ar ? 'قسم غير محدد' : 'Unassigned department');
   const currency = new Intl.NumberFormat(ar ? 'ar-SA' : 'en-SA', { style:'currency', currency:'SAR' });
@@ -30,6 +31,7 @@ function refresh() {
     ]),
     h('div', {class:'expense-content'}, [
       entries.length ? h(Donut, {
+        onSelect:index=>{if(page==='Dashboard'&&canSeePrices())openIssues(entries[index],db.items,ar)},
         values:entries.map(g => g.value), labels:entries.map(g => g.name),
         centerTitle:new Intl.NumberFormat(ar ? 'ar-SA' : 'en-SA', {notation:'compact', maximumFractionDigits:1}).format(total),
         centerSubtitle:ar ? 'الإجمالي · ر.س' : 'Total · SAR',
