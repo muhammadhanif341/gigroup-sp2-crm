@@ -1,4 +1,4 @@
-import {workshop} from '../lib/workshop.mjs';
+import {workshop, workshopAccess} from '../lib/workshop.mjs';
 import {stockMail,resetStockMail} from '../lib/stock-mail.mjs';
 import {recordPrIssue,linkExistingPrIssue} from '../lib/pr-fulfillment.mjs';
 import { correctGoodsIssue } from '../lib/sap-correction.mjs';
@@ -10,7 +10,7 @@ import { previewHistoryStock, applyHistoryStock } from '../lib/history-stock.mjs
 import { applyCosting, recoverMissingCosts, visibleState, restorePrivateCosts } from '../lib/costing.mjs';
 import { appendStockOut, validateState, validateTransition } from '../lib/state.mjs';
 function error(message, status=400) { const e=Error(message); e.status=status; throw e; }
-const employeeRoles=['manager','storekeeper','applicant','purchaser','viewer'];
+const employeeRoles=['manager','storekeeper','applicant','purchaser','viewer','workshop_engineer'];
 const json=(res,status,data)=>res.status(status).json(data);
 export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
@@ -55,11 +55,12 @@ export default async function handler(req,res) {
     }
     const user=await member(req,rt);
     res.setHeader('X-CRM-Role',user.role);
+    const workshopOnly=workshopAccess(user,action,req.method,url.searchParams.get('startup'));
+    if(workshopOnly)return json(res,200,workshopOnly);
     if(user.role==='viewer' && (req.method!=='GET' || !['me','state','item-photo','purchase-requests'].includes(action))){
       error('General Department has read-only access.',403);
     }
     if(action==='workshop'){
-      if(user.role!=='admin')error('Administrator access required.',403);
       if(write)await limit(pool,'workshop:'+user.id,40);
       const result=await workshop(pool,user,req.method,body,url.searchParams.get('file'));
       if(result.attachment){

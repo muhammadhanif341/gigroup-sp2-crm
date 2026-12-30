@@ -86,6 +86,11 @@ function crmForgotPassword(){
   };
 }
 function crmShowLogin(setup=false){
+  choosingWorkspace=false;
+  document.body.dataset.workspace='';
+  document.body.dataset.role='';
+  document.getElementById('team').innerHTML='';
+  document.getElementById('table').innerHTML='';
   window.workshopUI?.clear();
   if(typeof offlineIssues!=='undefined')offlineIssues.clear();
   crmPanel(setup?'Create owner account':'Sign in',`<p>${setup?'Choose your administrator email and password. This setup works once.':'Use your company account on any device.'}</p><form id="cloudlogin">${setup?'<label for="cloudname">Your name</label><input id="cloudname" name="name" required maxlength="100" autocomplete="name">':''}<label for="cloudemail">Email</label><input id="cloudemail" name="email" type="email" required autocomplete="username"><label for="cloudpassword">Password ${setup?'(at least 8 characters)':''}</label><input id="cloudpassword" name="password" type="password" required minlength="${setup?8:1}" maxlength="128" autocomplete="${setup?'new-password':'current-password'}">${setup?'':'<a class="auth-text-link" href="#forgot-password" onclick="event.preventDefault();crmForgotPassword()">Forgot Password?</a>'}<button class="primary" style="margin-top:22px;width:100%">${setup?'Create owner account':'Sign in'}</button></form>`);
@@ -97,6 +102,23 @@ function crmShowLogin(setup=false){
       const result=await response.json();if(!response.ok)throw Error(result.message||result.error||'Sign in failed.');form.reset();await crmStart();
     }catch(e){document.getElementById('cloudmessage').textContent=e.message}finally{button.disabled=false}
   };
+}
+let choosingWorkspace=false;
+function selectWorkspace(system){
+  if(!crmReady||crmUser?.role!=='admin'||!['CRM','CMMS'].includes(system))return;
+  choosingWorkspace=false;
+  document.getElementById('cloudgate').innerHTML='';
+  document.documentElement.classList.remove('crmblocked');
+  go(system==='CMMS'?'Workshop CMMS':'Dashboard');
+}
+function startWorkspace(){
+  crmUnlock();
+  if(crmUser.role!=='admin')return;
+  choosingWorkspace=true;
+  crmPanel('Choose your workspace',`<div class="workspace-choice">
+    <button type="button" onclick="selectWorkspace('CRM')">${uiIcons.inventory}<strong>CRM</strong><span>Store &amp; inventory</span></button>
+    <button type="button" onclick="selectWorkspace('CMMS')">${uiIcons.reports}<strong>CMMS</strong><span>Workshop &amp; vehicles</span></button>
+  </div><button type="button" onclick="crmLogout()">Sign out</button>`);
 }
 async function crmStart(){
   try {
@@ -112,16 +134,16 @@ async function crmStart(){
     }
     crmUser=result.user;
     if(typeof offlineIssues!=='undefined')offlineIssues.activate(crmUser);
-    page=({storekeeper:'Stock Out',applicant:'Purchase Requests',purchaser:'Purchase Requests'})[crmUser.role] || 'Dashboard';
-    document.getElementById('clouduser').textContent=crmUser.name+' · '+(crmUser.role==='viewer'?'General Department (Read only)':crmUser.role);
+    page=({workshop_engineer:'Workshop CMMS',storekeeper:'Stock Out',applicant:'Purchase Requests',purchaser:'Purchase Requests'})[crmUser.role] || 'Dashboard';
+    document.getElementById('clouduser').textContent=crmUser.name+' · '+(crmUser.role==='workshop_engineer'?'Workshop Engineer':crmUser.role==='viewer'?'General Department (Read only)':crmUser.role);
     db=result.data;crmRevision=result.revision;crmConfirmed=structuredClone(db);crmReady=true;
     if(!db.items.length&&!db.tx.length&&(crmLegacy.items.length||crmLegacy.tx.length)&&crmUser.role==='admin'){
       crmPanel('Transfer your existing records',`<p>This browser has <strong>${crmLegacy.items.length} inventory items</strong> and <strong>${crmLegacy.tx.length} stock entries</strong>. The company database is empty.</p><p>Transfer these records once so your other devices can use them. Physical quantities and history stay the same.</p><button id="cloudtransfer" class="primary">Transfer to company database</button><button id="cloudempty" style="margin-top:12px">Start with empty company records</button>`);
-      document.getElementById('cloudtransfer').onclick=async()=>{const b=document.getElementById('cloudtransfer');b.disabled=true;try{await cloudSave(crmLegacy,'migrate');crmUnlock()}catch(e){document.getElementById('cloudmessage').textContent=e.message;b.disabled=false}};
-      document.getElementById('cloudempty').onclick=crmUnlock;
+      document.getElementById('cloudtransfer').onclick=async()=>{const b=document.getElementById('cloudtransfer');b.disabled=true;try{await cloudSave(crmLegacy,'migrate');startWorkspace()}catch(e){document.getElementById('cloudmessage').textContent=e.message;b.disabled=false}};
+      document.getElementById('cloudempty').onclick=startWorkspace;
       return;
     }
-    crmUnlock();
+    startWorkspace();
     if(crmUser.role==='storekeeper') openForm('out');
   }catch(e){
     if(e instanceof TypeError && typeof offlineIssues!=='undefined'){
@@ -135,7 +157,7 @@ function rememberStockOutCatalogue(){
   offlineIssues.remember(crmUser,crmConfirmed,crmRevision).then(()=>offlineIssues.badge()).catch(()=>crmStatus('Offline storage unavailable'));
 }
 function crmUnlock(){rememberStockOutCatalogue();document.body.dataset.role=crmUser.role;document.documentElement.classList.remove('crmblocked');document.getElementById('cloudgate').innerHTML='';document.getElementById('cloudreload').hidden=true;crmStatus('Shared company data · Connected');render();crmRenderTeam()}
-async function crmReload(){if(crmBusy)return;crmReady=false;try{const result=await crmRequest('state');db=result.data;crmRevision=result.revision;crmConfirmed=structuredClone(db);crmReady=true;document.querySelectorAll('dialog[open]').forEach(d=>d.close());crmUnlock()}catch(e){toast(e.message)}}
+async function crmReload(){if(crmBusy||choosingWorkspace)return;if(page==='Workshop CMMS')return window.workshopUI.load();crmReady=false;try{const result=await crmRequest('state');db=result.data;crmRevision=result.revision;crmConfirmed=structuredClone(db);crmReady=true;document.querySelectorAll('dialog[open]').forEach(d=>d.close());crmUnlock()}catch(e){toast(e.message)}}
 async function crmLogout(){
   if(crmBusy)return;
   try{const r=await fetch('/api/auth/sign-out',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});if(!r.ok)throw Error('Sign out failed. Please retry.');crmReady=false;crmUser=null;crmConfirmed=null;document.querySelectorAll('dialog[open]').forEach(d=>d.close());db={items:[],tx:[]};render();crmShowLogin()}catch(e){toast(e.message)}
@@ -146,10 +168,10 @@ async function crmRenderTeam(){
   if(crmUser.role!=='admin'){panel.innerHTML='<div class="panelhead"><h2>Company access</h2></div><p style="padding:22px">Ask the administrator to manage employee accounts.</p>';return}
   try{
     const {members}=await crmRequest('members');
-    panel.innerHTML=`<div class="panelhead"><h2>Employee accounts</h2><button class="primary" onclick="crmAddMember()">＋ Add employee</button></div>${members.map(m=>`<div class="member"><div><strong>${esc(m.name)}</strong>${m.password_reset_requested_at?'<p class="pill">Password reset requested</p>':''}<div class="role">${esc(m.email)} · ${esc(m.role==='viewer'?'General Department (Read only)':m.role)} · ${m.active?'Active':'Disabled'}</div></div>${m.role==='admin'?'<span class="pill">Administrator</span>':`<div class="actions"><button type="button" data-id="${esc(m.id)}" data-role="${esc(m.role)}" data-name="${esc(m.name)}" onclick="crmEditRole(this)">Edit role</button><button type="button" data-id="${esc(m.id)}" data-email="${esc(m.email)}" onclick="crmResetPassword(this)">Reset password</button><button data-id="${esc(m.id)}" data-active="${!m.active}" onclick="crmToggleMember(this)">${m.active?'Disable access':'Enable access'}</button></div>`}</div>`).join('')}`;
+    panel.innerHTML=`<div class="panelhead"><h2>Employee accounts</h2><button class="primary" onclick="crmAddMember()">＋ Add employee</button></div>${members.map(m=>`<div class="member"><div><strong>${esc(m.name)}</strong>${m.password_reset_requested_at?'<p class="pill">Password reset requested</p>':''}<div class="role">${esc(m.email)} · ${esc(m.role==='workshop_engineer'?'Workshop Engineer':m.role==='viewer'?'General Department (Read only)':m.role)} · ${m.active?'Active':'Disabled'}</div></div>${m.role==='admin'?'<span class="pill">Administrator</span>':`<div class="actions"><button type="button" data-id="${esc(m.id)}" data-role="${esc(m.role)}" data-name="${esc(m.name)}" onclick="crmEditRole(this)">Edit role</button><button type="button" data-id="${esc(m.id)}" data-email="${esc(m.email)}" onclick="crmResetPassword(this)">Reset password</button><button data-id="${esc(m.id)}" data-active="${!m.active}" onclick="crmToggleMember(this)">${m.active?'Disable access':'Enable access'}</button></div>`}</div>`).join('')}`;
   }catch(e){panel.textContent=e.message}
 }
-const employeeRoleOptions='<option value="viewer">General Department (Read only)</option><option value="purchaser">Purchaser — view and print approved requests</option><option value="applicant">Applicant — submit and track own purchase requests</option><option value="storekeeper">Storekeeper — new movements, view stock</option><option value="manager">Manager — inventory, edit, SAP completion</option>';
+const employeeRoleOptions='<option value="viewer">General Department (Read only)</option><option value="purchaser">Purchaser — view and print approved requests</option><option value="applicant">Applicant — submit and track own purchase requests</option><option value="storekeeper">Storekeeper — new movements, view stock</option><option value="manager">Manager — inventory, edit, SAP completion</option><option value="workshop_engineer">Workshop Engineer — CMMS only</option>';
 function crmChangePassword(){
   if(!crmReady || !crmUser)return;
   closeMobileNavigation();
@@ -240,6 +262,11 @@ async function crmToggleMember(button){button.disabled=true;try{await crmRequest
 window.crmRenderTeam=crmRenderTeam;
 setInterval(async()=>{
   if(!crmReady||crmBusy||document.hidden||document.querySelector('dialog[open]'))return;
+  if(choosingWorkspace)return;
+  if(page==='Workshop CMMS'){
+    try{await crmRequest('me')}catch(e){if([401,403].includes(e.status))location.reload()}
+    return;
+  }
   if(page==='Purchase Requests') loadPurchases(true);
   const requestedRevision=crmRevision;try{const r=await crmRequest('state&revision='+requestedRevision);if(!crmBusy&&crmReady&&crmRevision===requestedRevision&&!r.unchanged&&r.revision>crmRevision){db=r.data;crmRevision=r.revision;crmConfirmed=structuredClone(db);rememberStockOutCatalogue();render();crmStatus('Updated from company database')}}catch(e){crmStatus('Connection interrupted · Saved records remain on server');if(e.status===401){crmReady=false;db={items:[],tx:[]};render();crmShowLogin()}}
 },15000);

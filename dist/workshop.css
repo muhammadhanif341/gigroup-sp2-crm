@@ -28,3 +28,20 @@
 body:has(#workshop-dialog[open]){overflow:hidden}
 @media(max-width:920px){#workshop .ws-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){#workshop-dialog .ws-fields{grid-template-columns:minmax(0,1fr)}#workshop .panel{padding:10px}#workshop .ws-tabs button{flex:1 1 40%}#workshop .ws-metrics button{padding:12px}}
+
+#cloudgate .cloudcard:has(.workspace-choice){width:min(540px,94vw);max-height:92dvh;overflow:auto;text-align:center}
+.workspace-choice,.ws-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.workspace-choice{margin:24px 0}
+.workspace-choice button{display:grid;justify-items:center;align-content:center;gap:10px;padding:26px 10px;min-height:160px;white-space:normal;border-radius:14px;border:1px solid var(--line);background:var(--deep);color:var(--text)}
+.workspace-choice button:hover,.workspace-choice button:focus-visible{border-color:var(--accent)}
+.workspace-choice svg{width:32px;height:32px;color:var(--accent)}
+.workspace-choice strong{font-size:24px;letter-spacing:.06em}
+.workspace-choice span{font-size:12px}
+#nav .workspace-switch{margin-top:14px;border:1px solid var(--accent);color:var(--accent)}
+body[data-workspace="cmms"] #labels-resume,.crmblocked #labels-resume{display:none!important}
+#workshop .ws-duo h3{margin:0;flex:1}
+#workshop .ws-job{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;white-space:normal;text-align:start;padding:14px 8px;background:transparent;border:0;box-shadow:none;border-top:1px solid var(--line);border-radius:0;overflow-wrap:anywhere}
+#workshop .ws-job small{white-space:nowrap;color:var(--muted)}
+#workshop .ws-job:hover{background:var(--deep)}
+@media(max-width:850px){.ws-duo{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.workspace-choice{grid-template-columns:1fr}.workspace-choice button{min-height:112px;padding:12px}}

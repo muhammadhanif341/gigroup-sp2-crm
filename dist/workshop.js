@@ -7,9 +7,9 @@ window.workshopUI=(()=>{
   const statusText=s=>t(s,({Active:'نشطة','In workshop':'بالورشة',Retired:'خارج الخدمة',Scheduled:'مجدول',Passed:'ناجح',Failed:'راسب',Cancelled:'ملغى',Valid:'ساري',Replaced:'مستبدل','In progress':'قيد التنفيذ',Completed:'مكتمل',Paid:'مدفوع',Unpaid:'غير مدفوع'})[s]||s);
   const states={vehicle:['Active','In workshop','Retired'],inspection:['Scheduled','Passed','Failed','Cancelled'],document:['Valid','Replaced','Cancelled'],service:['Scheduled','In progress','Completed','Cancelled'],invoice:['Unpaid','Paid','Cancelled']};
   let stateFilter='',records=[],vehicles=[],byId=new Map(),tab='vehicle',vehicle='',month='',search='',generation=0;
-  const allowed=()=>page==='Workshop CMMS'&&document.body.dataset.role==='admin';
+  const allowed=()=>page==='Workshop CMMS'&&['admin','workshop_engineer'].includes(document.body.dataset.role);
   function clear(){
-    generation++;records=[];vehicles=[];byId.clear();vehicle=month=search=stateFilter='';tab='vehicle';
+    entered=false;generation++;records=[];vehicles=[];byId.clear();vehicle=month=search=stateFilter='';tab='vehicle';
     root.innerHTML='';if(dialog.open)dialog.close();dialog.innerHTML='';
   }
   async function load(){
@@ -52,10 +52,55 @@ window.workshopUI=(()=>{
     }
     return result.sort((a,b)=>a.days-b.days);
   }
+  const namesOfViews=()=>({dashboard:t('Workshop Dashboard','لوحة الورشة'),...labels(),reports:t('Workshop Reports','تقارير الورشة')});
+  let entered=false;
+  function navigate(){
+    if(!allowed())return;
+    if(!entered){entered=true;tab='dashboard'}
+    const names=namesOfViews(),nav=$('nav');
+    const icons={dashboard:'dashboard',vehicle:'inventory',history:'clock',due:'low',inspection:'reports',document:'reports',service:'out',invoice:'in',reports:'reports'};
+    nav.innerHTML=Object.entries(names).map(([id,name])=>
+      `<button type="button" data-view="${id}" class="${id===tab?'active':''}" ${id===tab?'aria-current="page"':''}><i>${uiIcons[icons[id]]}</i>${name}</button>`).join('')+
+      (document.body.dataset.role==='admin'?`<button class="workspace-switch" type="button" data-view="crm"><i>⇄</i>${t('Switch to CRM','الانتقال إلى المستودع')}</button>`:'');
+    nav.onclick=e=>{
+      const view=e.target.closest('[data-view]')?.dataset.view;
+      if(!view||!allowed())return;
+      closeMobileNavigation();
+      if(view==='crm'){window.selectWorkspace('CRM');return}
+      if(!Object.hasOwn(names,view))return;
+      tab=view;month=stateFilter=search='';draw();
+    };
+    $('headerpage').textContent='CMMS · '+names[tab];
+    $('title').textContent=names[tab];
+  }
+  function dashboard(due,open){
+    const list=(title,rows,view)=>`<section class="panel"><div class="ws-top"><h3>${title}</h3>${button('tab',t('View all','عرض الكل'),view)}</div>
+      ${rows.slice(0,6).map(r=>`<button class="ws-job" data-act="edit" data-id="${r.id}"><span><b>${esc(byId.get(r.vehicle)?.plate)}</b> · ${esc(r.title)}</span><small>${esc(r.kmDue?r.nextKm+' km':r.due||r.date)} ${r.time&&(!r.due||r.due===r.date)?esc(r.time):''}</small></button>`).join('')||`<p>${t('No pending records','لا توجد سجلات معلقة')}</p>`}</section>`;
+    return `<div class="ws-top"><b>${vehicles.filter(selected).length} · ${labels().vehicle}</b>
+      ${vehicles.length?button('add',t('+ Inspection','+ فحص'),'inspection')+button('add',t('+ Work order','+ أمر صيانة'),'service')+button('add',t('+ Invoice','+ فاتورة'),'invoice'):''}</div>
+      <div class="ws-duo">${list(labels().due,due,'due')}${list(t('Open work orders','أوامر الصيانة المفتوحة'),open.sort((a,b)=>a.date.localeCompare(b.date)),'open')}</div>`;
+  }
+  function reports(invoices){
+    const groups=new Map();
+    for(const r of invoices){
+      if(!groups.has(r.vehicle))groups.set(r.vehicle,{count:0,parts:0,labor:0,other:0,tax:0,total:0,unpaid:0});
+      const g=groups.get(r.vehicle);
+      g.count++;
+      for(const k of ['parts','labor','other','tax','total'])g[k]+=Math.round((r[k]||0)*100);
+      if(r.status==='Unpaid')g.unpaid+=Math.round(r.total*100);
+    }
+    const columns=[t('Vehicle','المركبة'),labels().invoice,t('Parts','القطع'),t('Labour','العمالة'),t('Other','أخرى'),t('Tax','الضريبة'),t('Total','الإجمالي'),t('Unpaid','غير مدفوع')];
+    return `<section class="panel"><div class="ws-top"><label>${t('Invoice month','شهر الفاتورة')} <input type="month" id="ws-period" value="${month}"></label>
+      ${button('reset',t('Reset filters','مسح الفلاتر'))}</div>
+      <div class="ws-scroll"><table><thead><tr>${columns.map(n=>'<th>'+n+'</th>').join('')}</tr></thead><tbody>
+        ${[...groups].sort((a,b)=>b[1].total-a[1].total).map(([id,g])=>`<tr><td>${button('cost',byId.get(id)?.plate||'—',id,'ws-plate')}</td><td>${g.count}</td>${['parts','labor','other','tax','total','unpaid'].map(k=>'<td>'+money(g[k]/100)+'</td>').join('')}</tr>`).join('')}
+      </tbody></table></div>${groups.size?'':t('No matching invoices.','لا توجد فواتير مطابقة.')}</section>`;
+  }
   function draw(){
+    if(entered)navigate();
     if(!allowed())return;
     const names=labels(),day=today(),due=alerts(records,day);
-    const invoices=records.filter(r=>r.kind==='invoice'&&r.status!=='Cancelled'&&selected(r)&&(!['invoice','history'].includes(tab)||inMonth(r)));
+    const invoices=records.filter(r=>r.kind==='invoice'&&r.status!=='Cancelled'&&selected(r)&&(!['invoice','history','reports'].includes(tab)||inMonth(r)));
     const costs=new Map();
     for(const row of invoices)costs.set(row.vehicle,(costs.get(row.vehicle)||0)+Math.round(row.total*100));
     const open=records.filter(r=>r.kind==='service'&&selected(r)&&['Scheduled','In progress'].includes(r.status));
@@ -65,14 +110,16 @@ window.workshopUI=(()=>{
       ${button('load',t('Refresh','تحديث'))}${button('add',t('+ Add vehicle','+ إضافة مركبة'),'vehicle','primary')}</div>
       ${name?`<div class="ws-profile"><strong>${esc(name.plate)} · ${esc(name.model)}</strong><span>${name.km} km · ${esc(name.driver||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
       <div class="ws-metrics">${cards.map(([key,title,n])=>`<button data-act="tab" data-id="${key}"><span>${title}</span><strong>${n}</strong></button>`).join('')}</div>
-      <section class="panel"><div class="ws-tabs">${Object.entries(names).map(([k,v])=>button('tab',v,k,k===tab?'primary':'')).join('')}</div>
+      ${tab==='dashboard'?dashboard(due,open):tab==='reports'?reports(invoices):`<section class="panel">
       <div class="ws-top"><input id="ws-search" type="search" placeholder="${t('Search this list…','بحث في القائمة…')}" value="${esc(search)}">
       ${!['due','vehicle'].includes(tab)?`<input aria-label="${t('Month','الشهر')}" type="month" id="ws-month" value="${month}">`:''}
       ${states[tab]?`<select id="ws-status" aria-label="${t('Status','الحالة')}">${options([['',t('All statuses','كل الحالات')],...(tab==='service'?[['open',t('Open work orders','أوامر الصيانة المفتوحة')]]:[]),...states[tab].map(v=>[v,statusText(v)])],stateFilter)}</select>`:''}
       ${button('reset',t('Reset filters','مسح الفلاتر'))}
       ${vehicles.length&&!['due','vehicle','history'].includes(tab)?button('add',({inspection:t('+ Inspection','+ فحص'),document:t('+ Document','+ وثيقة'),service:t('+ Work order','+ أمر صيانة'),invoice:t('+ Invoice','+ فاتورة')})[tab],tab,'primary'):''}</div>
-      <div id="ws-list"></div></section>`;
+      <div id="ws-list"></div></section>`}`;
     $('ws-car').onchange=e=>{vehicle=e.target.value;search='';draw()};
+    if(tab==='dashboard')return;
+    if(tab==='reports'){$('ws-period').onchange=e=>{month=e.target.value;draw()};return}
     $('ws-search').oninput=e=>{search=e.target.value;list()};
     if($('ws-status'))$('ws-status').onchange=e=>{stateFilter=e.target.value;list()};
     if($('ws-month'))$('ws-month').onchange=e=>{month=e.target.value;draw()};
@@ -165,9 +212,10 @@ window.workshopUI=(()=>{
     const {act,id}=b.dataset;
     if(act==='load')return load();
     if(act==='add')return edit(id);
+    if(act==='cost'){vehicle=id;tab='invoice';search=stateFilter='';draw();return}
     if(act==='edit')return edit(byId.get(id).kind,byId.get(id));
     search=stateFilter='';
-    if(!(['history','invoice'].includes(tab)&&['unpaid','invoice'].includes(id)))month='';
+    if(!(['history','invoice','reports'].includes(tab)&&['unpaid','invoice'].includes(id)))month='';
     if(act==='car'){vehicle=id;tab='history'}
     if(act==='tab'){
       tab=id==='open'?'service':id==='unpaid'?'invoice':id;
@@ -177,5 +225,5 @@ window.workshopUI=(()=>{
     draw();
   };
   new MutationObserver(()=>{if(allowed())draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  return {load,clear};
+  return {load,clear,navigate};
 })();

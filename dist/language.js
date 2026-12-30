@@ -3,6 +3,14 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Choose your workspace|اختر مساحة العمل
+Store & inventory|المستودع والمخزون
+Workshop & vehicles|الورشة والمركبات
+Switch to CMMS|الانتقال إلى صيانة المركبات
+Switch to CRM|الانتقال إلى المستودع
+Workshop Engineer — CMMS only|مهندس الورشة — نظام الصيانة فقط
+Workshop Engineer|مهندس الورشة
+GIGROUP WORKSHOP|ورشة المجموعة
 Workshop CMMS|إدارة صيانة المركبات
 Vehicles, inspections, maintenance and costs|المركبات والفحوصات والصيانة والتكاليف
 WhatsApp|واتساب
