@@ -77,3 +77,22 @@ test('WhatsApp requires its own admin approval and resets after replenishment',a
   await resetStockMail(f.pool,{items:[f.item]},{items:[{...f.item,qty:12}]});
   assert.equal((await f.call(wa)).status,'draft');
 });
+
+test('contact picker is admin-approved, has no phone number and never sends automatically',async()=>{
+  const f=fixture(),pick={op:'open-whatsapp',channel:'whatsapp',approved:true,to:undefined};
+  await assert.rejects(f.call(pick,{role:'storekeeper'}));
+  await assert.rejects(f.call({...pick,approved:false}));
+  await assert.rejects(f.call({...pick,channel:'email'}));
+  const {token,message,status}=await f.call(pick);
+  assert.equal(status,'manual');
+  assert.equal(message.to,'');
+  assert.match(message.text,/R-SP20001/);
+  assert.equal((await f.call(pick)).token,token);
+  f.item.qty=1;
+  assert.equal((await f.call(pick)).stale,true);
+  await f.call({...pick,op:'discard-manual',token});
+  const fresh=await f.call(pick);
+  await f.call({...pick,op:'confirm-manual',token:fresh.token});
+  assert.equal((await f.call(pick)).status,'sent');
+  assert.equal(f.sends(),0);
+});

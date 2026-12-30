@@ -138,8 +138,8 @@ function reviewStockEmail(item,wa=false){
   const link=$('wa-link');
   link.hidden=true;link.removeAttribute('href');
   $('stockmailtitle').textContent=wa?tr('Low stock WhatsApp alert','تنبيه المخزون عبر واتساب'):tr('Low stock email','بريد المخزون المنخفض');
-  $('stock-recipient').textContent=wa?tr('WhatsApp number','رقم واتساب'):tr('Recipient email','البريد الإلكتروني للمستلم');
-  to.type=wa?'tel':'email';to.placeholder=wa?'+966 5X XXX XXXX':'';
+  $('stock-recipient').parentElement.style.display=wa?'none':'';
+  to.required=!wa;
   to.dir='ltr';preview.setAttribute('aria-label',wa?tr('WhatsApp preview','معاينة واتساب'):tr('Email preview','معاينة البريد'));
   next.disabled=discard.disabled=false;
   let draft=null,busy=false;
@@ -149,19 +149,19 @@ function reviewStockEmail(item,wa=false){
     draft=null;link.hidden=true;link.removeAttribute('href');
     preview.hidden=true;preview.value='';
     to.disabled=false;next.classList.remove('hidden');discard.classList.add('hidden');
-    next.textContent=wa?tr('Preview WhatsApp','معاينة واتساب'):tr('Preview email','معاينة البريد');
+    next.textContent=wa?tr('Open WhatsApp','فتح واتساب'):tr('Preview email','معاينة البريد');
     note.textContent=tr('Nothing is sent without your approval.','لن يتم الإرسال دون موافقتك.');
   }
   reset();to.oninput=reset;
   async function step(op){
-    if(busy||!canEditPrices()||!to.reportValidity())return;
-    const popup=wa&&op==='approve'?window.open('about:blank','_blank'):null;
+    if(busy||!canEditPrices()||(!wa&&!to.reportValidity()))return;
+    const popup=op==='open-whatsapp'?window.open('about:blank','_blank'):null;
     if(popup)popup.opener=null;
     let opened=false;
     busy=true;next.disabled=discard.disabled=to.disabled=true;
     note.textContent=tr('Please wait…','يرجى الانتظار…');
     try{
-      const result=await crmRequest('stock-mail',{method:'POST',body:JSON.stringify({item,op,channel:wa?'whatsapp':'email',to:to.value.trim(),token:draft?.token,approved:op==='approve'})});
+      const result=await crmRequest('stock-mail',{method:'POST',body:JSON.stringify({item,op,channel:wa?'whatsapp':'email',to:wa?undefined:to.value.trim(),token:draft?.token,approved:op==='approve'||op==='open-whatsapp'})});
       if(dialog.mailSession!==session||!dialog.open)return;
       draft=result;
       const m=result.message;
@@ -173,18 +173,18 @@ function reviewStockEmail(item,wa=false){
       }
       if(result.status==='draft'){
         to.disabled=false;
-        next.textContent=wa?tr('Approve & Open WhatsApp','موافقة وفتح واتساب'):m.from?tr('Approve & Send','موافقة وإرسال'):tr('Approve & Open Mail','موافقة وفتح البريد');
-        note.textContent=wa?tr('Check the number and message. Press Send in WhatsApp after approval.','راجع الرقم والرسالة ثم اضغط إرسال في واتساب بعد الموافقة.'):m.from?tr('Review the recipient and message before sending.','راجع المستلم والرسالة قبل الإرسال.'):tr('After approval, press Send in your email app.','بعد الموافقة، اضغط إرسال في تطبيق البريد.');
+        next.textContent=m.from?tr('Approve & Send','موافقة وإرسال'):tr('Approve & Open Mail','موافقة وفتح البريد');
+        note.textContent=m.from?tr('Review the recipient and message before sending.','راجع المستلم والرسالة قبل الإرسال.'):tr('After approval, press Send in your email app.','بعد الموافقة، اضغط إرسال في تطبيق البريد.');
       }else if(result.status==='manual'){
         next.textContent=tr('Mark as sent','تأكيد الإرسال');
         discard.classList.remove('hidden');
         note.textContent=tr('Confirm only after sending in your email app. If it did not open, copy the preview into your email app.','أكد بعد الإرسال فقط. إذا لم يفتح التطبيق، انسخ نص المعاينة إلى بريدك.');
         if(wa){
-          note.textContent=tr('Press Send in WhatsApp, then mark as sent here.','اضغط إرسال في واتساب ثم أكد الإرسال هنا.');
-          link.href='https://wa.me/'+m.to.slice(1)+'?text='+encodeURIComponent(m.text);
+          note.textContent=tr('Choose a contact and press Send in WhatsApp, then mark as sent here.','اختر جهة الاتصال واضغط إرسال في واتساب ثم أكد الإرسال هنا.');
+          link.href='https://wa.me/?text='+encodeURIComponent(m.text);
           link.hidden=!!result.stale;
           if(result.stale)note.textContent=tr('Stock changed. Discard this draft and preview again unless already sent.','تغير المخزون. احذف المسودة وراجعها مجددًا إن لم ترسلها.');
-          if(popup){popup.location.replace(link.href);opened=true}
+          if(popup&&!result.stale){popup.location.replace(link.href);opened=true}
         }else if(op==='approve')location.href='mailto:'+encodeURIComponent(m.to).replace('%40','@')+'?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.text);
       }else{
         link.hidden=true;link.removeAttribute('href');next.classList.add('hidden');
@@ -201,9 +201,10 @@ function reviewStockEmail(item,wa=false){
     }catch(e){if(dialog.mailSession===session){reset();note.textContent=e.message}}
     finally{if(popup&&!opened)popup.close();if(dialog.mailSession===session){busy=false;next.disabled=discard.disabled=false}}
   }
-  next.onclick=()=>step(!draft?'preview':draft.status==='manual'?'confirm-manual':'approve');
+  next.onclick=()=>step(!draft?(wa?'open-whatsapp':'preview'):draft.status==='manual'?'confirm-manual':'approve');
   discard.onclick=()=>{if(confirm(wa?tr('Clear approval? Discard the unsent WhatsApp draft too.','إلغاء الموافقة؟ احذف مسودة واتساب أيضاً.'):tr('Clear this approval? Discard any unsent copy in your email app too.','إلغاء الموافقة؟ احذف المسودة من تطبيق البريد أيضاً.')))step('discard-manual')};
   dialog.showModal();
+  if(wa)step('open-whatsapp');
 }
 function levelBadge(item){
   if(!isLowStock(item))return '';
