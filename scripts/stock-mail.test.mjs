@@ -16,7 +16,7 @@ function fixture(){
   }};
   const call=(overrides={},user=admin,env={LOW_STOCK_EMAIL_FROM:'from@example.com',RESEND_API_KEY:'mock'})=>
     stockMail(pool,user,{...request,...overrides},env,async()=>{sends++;return {ok:true,json:async()=>({id:'mock'})}});
-  return {call,item,pool,sends:()=>sends};
+  return {call,item,pool,records,sends:()=>sends};
 }
 
 test('only explicit admin approval of the same low stock preview can send once',async()=>{
@@ -90,8 +90,12 @@ test('contact picker is admin-approved, has no phone number and never sends auto
   assert.match(message.text,/R-SP20001/);
   assert.equal((await f.call(pick)).token,token);
   f.item.qty=1;
-  assert.equal((await f.call(pick)).stale,true);
-  await f.call({...pick,op:'discard-manual',token});
+  const updated=await f.call(pick);
+  assert.notEqual(updated.token,token);
+  assert.ok(!updated.stale);
+  assert.match(updated.message.text,/Available stock: 1 PCS/);
+  await assert.rejects(f.call({...pick,op:'confirm-manual',token}));
+  await f.call({...pick,op:'discard-manual',token:updated.token});
   const fresh=await f.call(pick);
   await f.call({...pick,op:'confirm-manual',token:fresh.token});
   assert.equal((await f.call(pick)).status,'sent');
@@ -108,4 +112,17 @@ Machine category: — Printing
 Available stock: 2 ROLL
 
 Please review replenishment for this item.`);
+});
+
+test('unsent WhatsApp draft from the previous template refreshes without discard',async()=>{
+  const f=fixture(),pick={op:'open-whatsapp',channel:'whatsapp',approved:true,to:undefined};
+  const first=await f.call(pick);
+  f.records.get('wa:'+f.item.id).message.text='GIGROUP STORE — LOW STOCK ALERT\nOld format';
+  assert.equal((await f.call(pick,{id:'admin2',role:'admin'})).status,'reserved');
+  const retry=await f.call(pick);
+  assert.notEqual(retry.token,first.token);
+  assert.equal(retry.message.text,first.message.text);
+  assert.equal(retry.status,'manual');
+  assert.ok(!retry.stale);
+  assert.equal(f.sends(),0);
 });
