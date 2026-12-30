@@ -10,6 +10,11 @@ test('workshop protects records and attachment downloads before DB access',async
   for(const role of ['viewer','manager','storekeeper','applicant','purchaser'])
     for(const method of ['GET','POST'])await assert.rejects(workshop(null,{role},method,{},'abc'),{status:403});
 });
+test('vehicle odometer may be blank but preserves explicit zero',()=>{
+  for(const km of ['',undefined,'  '])assert.equal(workshopRecord('vehicle',{...vehicle,km}).km,'');
+  assert.equal(workshopRecord('vehicle',{...vehicle,km:'0'}).km,0);
+  for(const km of ['-1','1.5','abc'])assert.throws(()=>workshopRecord('vehicle',{...vehicle,km}));
+});
 test('workshop validates plates, inspection time, expiry dates and odometer',()=>{
   assert.equal(workshopRecord('vehicle',vehicle).km,12000);
   assert.throws(()=>workshopRecord('vehicle',{...vehicle,plate:' '}));

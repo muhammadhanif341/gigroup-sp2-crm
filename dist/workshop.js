@@ -31,6 +31,7 @@ window.workshopUI=(()=>{
   const fleet=()=>vehicles.map(v=>[v.id,v.plate+' · '+v.model]);
   const selected=r=>!vehicle||(r.kind==='vehicle'?r.id:r.vehicle)===vehicle;
   const inMonth=r=>!month||r.date?.startsWith(month);
+  const odometer=km=>Number.isFinite(km)?km+' km':'—';
   const sum=rows=>money(rows.reduce((n,r)=>n+Math.round(r.total*100),0)/100);
   function alerts(rows,day){
     const result=[],latest=new Map();
@@ -47,7 +48,8 @@ window.workshopUI=(()=>{
       if(!prev||r.date+(r.time||'')>prev.date+(prev.time||''))latest.set(key,r);
     }
     for(const r of latest.values()){
-      const km=!!r.nextKm&&byId.get(r.vehicle).km>=r.nextKm;
+      const reading=byId.get(r.vehicle)?.km;
+      const km=!!r.nextKm&&Number.isFinite(reading)&&reading>=r.nextKm;
       add(r,r.status==='Failed'?r.date:r.next,km);
     }
     return result.sort((a,b)=>a.days-b.days);
@@ -108,7 +110,7 @@ window.workshopUI=(()=>{
     const name=vehicle?byId.get(vehicle):null;
     root.innerHTML=`<div class="ws-top"><select id="ws-car" aria-label="${names.vehicle}">${options([['',t('All vehicles','كل المركبات')],...fleet()],vehicle)}</select>
       ${button('load',t('Refresh','تحديث'))}${button('add',t('+ Add vehicle','+ إضافة مركبة'),'vehicle','primary')}</div>
-      ${name?`<div class="ws-profile"><strong>${esc(name.plate)} · ${esc(name.model)}</strong><span>${name.km} km · ${esc(name.driver||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
+      ${name?`<div class="ws-profile"><strong>${esc(name.plate)} · ${esc(name.model)}</strong><span>${odometer(name.km)} · ${esc(name.driver||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
       <div class="ws-metrics">${cards.map(([key,title,n])=>`<button data-act="tab" data-id="${key}"><span>${title}</span><strong>${n}</strong></button>`).join('')}</div>
       ${tab==='dashboard'?dashboard(due,open):tab==='reports'?reports(invoices):`<section class="panel">
       <div class="ws-top"><input id="ws-search" type="search" placeholder="${t('Search this list…','بحث في القائمة…')}" value="${esc(search)}">
@@ -140,7 +142,7 @@ window.workshopUI=(()=>{
         }else if(r.kind==='document'&&r.status==='Valid'&&r.date<day){state=t('Expired','منتهي');tone='late'}
         const badge=`<span class="ws-tag ${tone}">${esc(state)}</span>`;
         const detail=r.kind==='invoice'?money(r.total)+(r.work&&byId.has(r.work)?' · '+esc(byId.get(r.work).title):''):esc([r.reference,r.technician,r.next&&tab!=='due'?t('Next ','التالي ')+r.next:'',r.nextKm?r.nextKm+' km':'',r.notes].filter(Boolean).join(' · ')||'—');
-        const cells=tab==='vehicle'?[link+' '+esc(r.model)+(r.plateCategory?'<br><small>'+esc(categories()[r.plateCategory])+'</small>':''),esc([r.driver,r.vin].filter(Boolean).join(' · ')||'—'),r.km+' km',badge,money((costs.get(r.id)||0)/100)]:
+        const cells=tab==='vehicle'?[link+' '+esc(r.model)+(r.plateCategory?'<br><small>'+esc(categories()[r.plateCategory])+'</small>':''),esc([r.driver,r.vin].filter(Boolean).join(' · ')||'—'),odometer(r.km),badge,money((costs.get(r.id)||0)/100)]:
           [link,esc((['due','history'].includes(tab)?names[r.kind]+' · ':'')+(r.title||r.vendor+' · '+r.invoice)),esc((tab==='due'?r.due||'—':r.date)+(r.time&&(!r.due||r.due===r.date)?' '+r.time:'')),badge,detail];
         return `<tr>${cells.map(v=>'<td>'+v+'</td>').join('')}<td>${button('edit',t('Edit','تعديل'),r.id)} ${r.ext?`<a href="/api/crm?action=workshop&amp;file=${r.id}" download>${t('File','ملف')} ↓</a>`:''}</td></tr>`;
       });
@@ -213,7 +215,7 @@ window.workshopUI=(()=>{
     const select=(key,title,arr,v)=>`<label>${title}<select name="${key}">${options(arr,v)}</select></label>`;
     const input=[];
     if(kind==='vehicle'){
-      input.push(field('model',t('Make / model / year','الماركة والموديل والسنة'),'text',true),field('vin',t('VIN / chassis','رقم الهيكل')),field('driver',t('Driver','السائق')),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',true,'','min="0"'));
+      input.push(field('model',t('Make / model / year','الماركة والموديل والسنة'),'text',true),field('vin',t('VIN / chassis','رقم الهيكل')),field('driver',t('Driver','السائق')),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',false,'','min="0"'));
     }else{
       input.push(select('vehicle',labels().vehicle,fleet(),initial));
       if(kind!=='invoice')input.push(field('title',kind==='document'?t('Document type (insurance, registration…)','نوع الوثيقة (تأمين، استمارة…)'):kind==='inspection'?t('Inspection type','نوع الفحص'):t('Maintenance task','مهمة الصيانة'),'text',true));
