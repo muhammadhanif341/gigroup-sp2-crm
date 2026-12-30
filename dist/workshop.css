@@ -45,3 +45,37 @@ body[data-workspace="cmms"] #labels-resume,.crmblocked #labels-resume{display:no
 #workshop .ws-job:hover{background:var(--deep)}
 @media(max-width:850px){.ws-duo{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:440px){.workspace-choice{grid-template-columns:1fr}.workspace-choice button{min-height:112px;padding:12px}}
+
+/* Saudi registration stays in physical plate order in either language. */
+#workshop-dialog .ws-registration{margin:0;padding:4px 0 15px;border:0;border-bottom:1px solid #8994a54d;min-width:0;text-align:center;font-size:12px;font-weight:600}
+#workshop-dialog :is(.ws-registration,#ws-old)[hidden]{display:none}
+#workshop-dialog .ws-convert input{display:inline-block;width:auto;margin:0 5px 15px}
+#workshop-dialog .ws-preview{width:min(100%,340px);aspect-ratio:2.32;margin:0 auto 18px;display:grid;grid-template-columns:42% 42% 16%;grid-template-rows:50% 50%;container-type:inline-size;color:#111827;background:white;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:0 6px 15px #0002;font-family:Arial,sans-serif}
+.ws-preview>span{display:grid;place-items:center;border-right:1.5px solid #14171d;font-size:12cqw;font-weight:600;line-height:1;direction:ltr;unicode-bidi:bidi-override}
+.ws-preview>span:nth-child(-n+2){border-bottom:1.5px solid #14171d}
+.ws-preview .ws-letters{font-size:10cqw;white-space:pre;display:flex;justify-content:center;align-items:center}
+.ws-preview .ws-strip{grid-area:1/3/3/4;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;font-size:4.2cqw;line-height:1.04;color:#10141a;background:var(--plate-color,#fff)}
+.ws-strip svg{width:44%}
+.ws-strip small{font-size:2.3cqw}
+.ws-strip i{width:28%;aspect-ratio:1;border-radius:50%;background:currentColor}
+#workshop-dialog [data-kind=commercial]{--plate-color:#3084ff}
+#workshop-dialog [data-kind=public]{--plate-color:#ffca0a}
+#workshop-dialog .ws-plate-entry{display:grid;grid-template-columns:36% minmax(0,1fr);gap:12px;align-items:end}
+#workshop-dialog .ws-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#workshop-dialog .ws-registration label{margin:0;font:inherit;color:inherit}
+#workshop-dialog .ws-registration :is(select,#ws-num){padding:5px 1px;height:46px;min-width:0;text-align:center;text-align-last:center;font:bold 18px Arial,sans-serif;direction:ltr}
+#workshop-dialog .ws-category-title{margin:16px 0 8px}
+#workshop-dialog .ws-choice{position:relative;cursor:pointer;min-width:0}
+#workshop-dialog .ws-choice input{position:absolute;inset:0;height:100%;margin:0;opacity:0;cursor:pointer}
+.ws-choice span{display:block;border-radius:12px;border:1px solid #8896ab66;padding:10px 3px;height:100%;line-height:1.3}
+.ws-choice span:before{content:'';display:block;width:32px;height:17px;background:var(--plate-color,#fff);box-shadow:0 1px 4px #0002;border:1px solid #8896ab66;border-radius:4px;margin:0 auto 7px}
+.ws-choice input:checked+span{box-shadow:inset 0 0 0 2px #3485ff;background:#3485ff12}
+.ws-choice input:checked+span:after{content:'✓';position:absolute;right:5px;top:5px;background:#2774eb;color:white;width:14px;line-height:14px;border-radius:50%;font-size:10px}
+.ws-choice input:focus-visible+span{outline:2px solid currentColor;outline-offset:2px}
+@media(max-width:520px){
+  #workshop-dialog{padding:14px}
+  #workshop-dialog .ws-registration{font-size:11px}
+  #workshop-dialog .ws-plate-entry{gap:6px;grid-template-columns:33% minmax(0,1fr)}
+  #workshop-dialog .ws-trio{gap:4px}
+  #workshop-dialog .ws-registration select{font-size:16px;appearance:none;background-image:none}
+}

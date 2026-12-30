@@ -73,3 +73,36 @@ test('engineer can manage CMMS, with only identity returned at startup and no CR
   assert.ok((await workshop(c,engineer,'POST',{kind:'vehicle',data:vehicle})).id);
   assert.equal(calls.at(-1),'COMMIT');
 });
+
+test('Saudi plate editor supports both languages, category changes and legacy edits',()=>{
+  const c={window:{},MutationObserver:class{observe(){}},document:{documentElement:{lang:'en'}},$:()=>({}),esc:String};
+  vm.runInNewContext(fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate};','return {plateEditor,bindPlate,plateSearch};'),c);
+  const {plateEditor,bindPlate,plateSearch}=c.window.workshopUI;
+  const html=plateEditor({plate:'2016 HKS',plateCategory:'commercial',id:'v'});
+  assert.match(html,/value="commercial" checked/);
+  assert.match(html,/value="2016"/);
+  assert.deepEqual([...html.matchAll(/value="([A-Z])" selected/g)].map(m=>m[1]),['H','K','S']);
+  assert.doesNotMatch(html,/ws-convert/);
+  c.document.documentElement.lang='ar';
+  assert.match(plateEditor({...vehicle,id:'v'}),/ws-convert/);
+  assert.match(plateEditor({}),/فئة المركبة/);
+  const num={value:'٢٠١٦'},radio={value:'private'},preview={dataset:{},children:[{},{},{},{}]};
+  const box={querySelectorAll:()=>[...'HKS'].map(value=>({value})),querySelector:k=>k==='#ws-num'?num:k==='.ws-preview'?preview:radio};
+  const form={querySelector:k=>k==='.ws-registration'?box:null};
+  const read=bindPlate(form);
+  assert.equal(read(),'2016 HKS');
+  assert.deepEqual(preview.children.map(o=>o.textContent),['٢٠١٦','ه ك س','2016','H K S']);
+  num.value='۰۰۱۲';radio.value='public';form.oninput();
+  assert.equal(read(),'0012 HKS');
+  assert.equal(preview.dataset.kind,'public');
+  const toggle={checked:false},original={value:vehicle.plate},old={querySelector:()=>original};
+  const legacy=bindPlate({querySelector:k=>k==='#ws-convert'?toggle:k==='#ws-old'?old:{...box}});
+  assert.equal(legacy(),vehicle.plate);
+  for(const plateCategory of ['private','public','commercial']){
+    const saved=workshopRecord('vehicle',{...vehicle,plate:read(),plateCategory});
+    assert.equal(saved.plateCategory,plateCategory);
+    for(const q of ['٠٠١٢','0012 h k s','ه ك س','س ك ه'])assert.ok(plateSearch(saved,q));
+  }
+  for(const plate of ['12345 HKS','123 HK','12 HCF','12 HKSZ','HKS'])assert.throws(()=>workshopRecord('vehicle',{...vehicle,plate,plateCategory:'private'}));
+  assert.throws(()=>workshopRecord('vehicle',{...vehicle,plate:'1 HKS',plateCategory:'other'}));
+});

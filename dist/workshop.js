@@ -127,7 +127,7 @@ window.workshopUI=(()=>{
       const q=search.trim().toLowerCase();
       let rows=tab==='due'?due:tab==='vehicle'?vehicles.filter(selected):records.filter(r=>(tab==='history'?r.kind!=='vehicle':r.kind===tab)&&selected(r)&&inMonth(r)).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
       if(stateFilter)rows=rows.filter(r=>stateFilter==='open'?['Scheduled','In progress'].includes(r.status):r.status===stateFilter);
-      rows=rows.filter(r=>!q||[r.plate,r.model,r.vin,r.driver,r.title,r.vendor,r.invoice,r.reference,r.notes,r.technician,statusText(r.status),byId.get(r.vehicle)?.plate].join(' ').toLowerCase().includes(q));
+      rows=rows.filter(r=>!q||plateSearch(byId.get(r.vehicle)||r,q)||[r.plate,r.model,r.vin,r.driver,r.title,r.vendor,r.invoice,r.reference,r.notes,r.technician,statusText(r.status),byId.get(r.vehicle)?.plate].join(' ').toLowerCase().includes(q));
       const cols=tab==='vehicle'?[t('Plate / model','اللوحة والموديل'),t('Driver / VIN','السائق ورقم الهيكل'),t('Odometer','العداد'),t('Status','الحالة'),t('Invoiced','الفواتير')]:
         [t('Vehicle','المركبة'),names[tab],tab==='document'?t('Expiry','الانتهاء'):t('Date / time','التاريخ والوقت'),t('Status','الحالة'),tab==='invoice'?t('Total','الإجمالي'):t('Details','التفاصيل')];
       const lines=rows.map(r=>{
@@ -140,7 +140,7 @@ window.workshopUI=(()=>{
         }else if(r.kind==='document'&&r.status==='Valid'&&r.date<day){state=t('Expired','منتهي');tone='late'}
         const badge=`<span class="ws-tag ${tone}">${esc(state)}</span>`;
         const detail=r.kind==='invoice'?money(r.total)+(r.work&&byId.has(r.work)?' · '+esc(byId.get(r.work).title):''):esc([r.reference,r.technician,r.next&&tab!=='due'?t('Next ','التالي ')+r.next:'',r.nextKm?r.nextKm+' km':'',r.notes].filter(Boolean).join(' · ')||'—');
-        const cells=tab==='vehicle'?[link+' '+esc(r.model),esc([r.driver,r.vin].filter(Boolean).join(' · ')||'—'),r.km+' km',badge,money((costs.get(r.id)||0)/100)]:
+        const cells=tab==='vehicle'?[link+' '+esc(r.model)+(r.plateCategory?'<br><small>'+esc(categories()[r.plateCategory])+'</small>':''),esc([r.driver,r.vin].filter(Boolean).join(' · ')||'—'),r.km+' km',badge,money((costs.get(r.id)||0)/100)]:
           [link,esc((['due','history'].includes(tab)?names[r.kind]+' · ':'')+(r.title||r.vendor+' · '+r.invoice)),esc((tab==='due'?r.due||'—':r.date)+(r.time&&(!r.due||r.due===r.date)?' '+r.time:'')),badge,detail];
         return `<tr>${cells.map(v=>'<td>'+v+'</td>').join('')}<td>${button('edit',t('Edit','تعديل'),r.id)} ${r.ext?`<a href="/api/crm?action=workshop&amp;file=${r.id}" download>${t('File','ملف')} ↓</a>`:''}</td></tr>`;
       });
@@ -149,13 +149,71 @@ window.workshopUI=(()=>{
     }
     list();
   }
+  const letters={A:'ا',B:'ب',J:'ح',D:'د',R:'ر',S:'س',X:'ص',T:'ط',E:'ع',G:'ق',K:'ك',L:'ل',Z:'م',N:'ن',H:'ه',U:'و',V:'ى'};
+  const categories=()=>({private:t('Private (White)','خصوصي (أبيض)'),commercial:t('Commercial (Blue)','تجاري (أزرق)'),public:t('Public (Yellow)','عام (أصفر)')});
+  const digits=s=>s.replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
+  const arabicNumber=s=>s.replace(/[0-9]/g,c=>'٠١٢٣٤٥٦٧٨٩'[c]);
+  function plateSearch(car,q){
+    if(!car?.plateCategory)return false;
+    const [n,l]=car.plate.split(' ');
+    const query=digits(q).replace(/[\sـ-]/g,'').toUpperCase().replaceAll('ي','ى');
+    const ar=[...l].map(k=>letters[k]).join('');
+    return !!query&&[l,ar,[...ar].reverse().join('')].some(s=>(n+s).includes(query)||(s+n).includes(query));
+  }
+  function plateEditor(r){
+    const legacy=r.id&&!r.plateCategory;
+    const [,num='',code='']=digits(r.plate||'').toUpperCase().match(/^(\d{1,4})\s*([A-Z]{3})$/)||[];
+    const title=t('Arabic letters (3)','الحروف العربية (٣)');
+    const choices=[['','—'],...Object.entries(letters).map(([en,ar])=>[en,ar+' · '+en])];
+    return `${legacy?`<label class="ws-convert"><input type="checkbox" id="ws-convert"> ${t('Use Saudi plate format','استخدام صيغة اللوحة السعودية')}</label>
+      <label id="ws-old">${t('Plate number','رقم اللوحة')}<input name="plate" required maxlength="32" value="${esc(r.plate)}"></label>`:''}
+      <fieldset class="ws-registration" aria-label="${t('Plate number','رقم اللوحة')}">
+        <div class="ws-preview" dir="ltr" aria-live="polite">
+          <span class="ws-digits"></span><span class="ws-letters"></span>
+          <span class="ws-digits"></span><span class="ws-letters"></span>
+          <div class="ws-strip"><svg viewBox="0 0 40 34" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M20 21V7M7 12Q12 2 20 9Q28 2 33 12M9 6Q14 1 20 8Q26 1 31 6M12 15Q15 8 20 9Q25 8 28 15M20 9V1M3 18Q12 18 31 32M37 18Q28 18 9 32M25 31L30 25M15 31L10 25"/></svg>
+            <small>السعودية</small><b>K<br>S<br>A</b><i></i></div>
+        </div>
+        <div class="ws-plate-entry" dir="ltr">
+          <label>${t('Numbers (max 4)','الأرقام (٤ كحد أقصى)')}<input id="ws-num" dir="ltr" inputmode="numeric" maxlength="4" pattern="[0-9]{1,4}" required placeholder="2016" value="${num}"></label>
+          <div>${title}<div class="ws-trio">${[0,1,2].map(i=>`<select required aria-label="${title} · ${i+1}">${options(choices,code[i]||'')}</select>`).join('')}</div></div>
+        </div>
+        <div class="ws-category-title">${t('Vehicle category','فئة المركبة')}</div>
+        <div class="ws-trio">${Object.entries(categories()).map(([k,label])=>`<label class="ws-choice" data-kind="${k}"><input type="radio" name="plateCategory" value="${k}" ${k===(r.plateCategory||'private')?'checked':''}><span>${label}</span></label>`).join('')}</div>
+      </fieldset>`;
+  }
+  function bindPlate(form){
+    const box=form.querySelector('.ws-registration'),num=box.querySelector('#ws-num');
+    const selectors=[...box.querySelectorAll('select')],preview=box.querySelector('.ws-preview');
+    const toggle=form.querySelector('#ws-convert'),old=form.querySelector('#ws-old');
+    function update(){
+      if(toggle){
+        box.hidden=box.disabled=!toggle.checked;
+        old.hidden=old.querySelector('input').disabled=toggle.checked;
+      }
+      const n=digits(num.value);
+      if(n!==num.value)num.value=n;
+      const valid=/^[0-9]{1,4}$/.test(n)?n:'—';
+      const chars=selectors.map(s=>s.value);
+      preview.dataset.kind=box.querySelector(':checked[type=radio]').value;
+      const [top,ar,bottom,en]=preview.children;
+      top.textContent=arabicNumber(valid);
+      bottom.textContent=valid;
+      ar.textContent=chars.map(k=>letters[k]||'·').join(' ');
+      en.textContent=chars.map(k=>k||'·').join(' ');
+    }
+    form.oninput=form.onchange=update;
+    update();
+    return ()=>box.disabled?old.querySelector('input').value:num.value+' '+selectors.map(s=>s.value).join('');
+  }
   function edit(kind,r={}){
     const initial=r.vehicle||vehicle||vehicles[0]?.id;
     const field=(key,title,type='text',required=false,def='',extra='')=>`<label>${title}${required?' *':''}<input name="${key}" type="${type}" value="${esc(r[key]??def)}" ${required?'required':''} ${extra}></label>`;
     const select=(key,title,arr,v)=>`<label>${title}<select name="${key}">${options(arr,v)}</select></label>`;
     const input=[];
     if(kind==='vehicle'){
-      input.push(field('plate',t('Plate number','رقم اللوحة'),'text',true),field('model',t('Make / model / year','الماركة والموديل والسنة'),'text',true),field('vin',t('VIN / chassis','رقم الهيكل')),field('driver',t('Driver','السائق')),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',true,'','min="0"'));
+      input.push(field('model',t('Make / model / year','الماركة والموديل والسنة'),'text',true),field('vin',t('VIN / chassis','رقم الهيكل')),field('driver',t('Driver','السائق')),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',true,'','min="0"'));
     }else{
       input.push(select('vehicle',labels().vehicle,fleet(),initial));
       if(kind!=='invoice')input.push(field('title',kind==='document'?t('Document type (insurance, registration…)','نوع الوثيقة (تأمين، استمارة…)'):kind==='inspection'?t('Inspection type','نوع الفحص'):t('Maintenance task','مهمة الصيانة'),'text',true));
@@ -171,11 +229,12 @@ window.workshopUI=(()=>{
       }
     }
     input.push(select('status',t('Status','الحالة'),states[kind].map(s=>[s,statusText(s)]),r.status||states[kind][0]));
-    dialog.innerHTML=`<form><h2>${labels()[kind]}</h2><div class="ws-fields">${input.join('')}</div>
+    dialog.innerHTML=`<form><h2>${labels()[kind]}</h2>${kind==='vehicle'?plateEditor(r):''}<div class="ws-fields">${input.join('')}</div>
       <label>${t('Notes','ملاحظات')}<textarea name="notes" maxlength="1200">${esc(r.notes||'')}</textarea></label>
       <label>${r.ext?t('Replace file','استبدال الملف'):t('Attach file','إرفاق ملف')} · PDF / JPG / PNG · 2 MB<input type="file" accept="application/pdf,image/jpeg,image/png"></label>
       <p role="alert"></p><div class="actions"><button type="button">${t('Cancel','إلغاء')}</button><button class="primary" type="submit">${t('Save','حفظ')}</button></div></form>`;
     const form=dialog.querySelector('form'),el=k=>form.elements.namedItem(k);
+    const readPlate=kind==='vehicle'?bindPlate(form):null;
     if(r.id&&el('vehicle'))el('vehicle').disabled=true;
     if(kind==='invoice'){
       const jobs=()=>{el('work').innerHTML=options([['','—'],...records.filter(j=>j.kind==='service'&&j.vehicle===el('vehicle').value).map(j=>[j.id,j.date+' · '+j.title])],r.work||'')};
@@ -191,6 +250,7 @@ window.workshopUI=(()=>{
       save.disabled=cancel.disabled=true;
       try{
         const data=Object.fromEntries(new FormData(form));
+        if(readPlate)data.plate=readPlate();
         if(r.vehicle)data.vehicle=r.vehicle;
         const attachment=form.querySelector('[type=file]').files[0];
         let file;
