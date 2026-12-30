@@ -3,6 +3,9 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+WhatsApp|واتساب
+Open WhatsApp|فتح واتساب
+Use a mobile number with country code, e.g. +9665XXXXXXXX.|أدخل رقم الجوال مع رمز الدولة مثل ‎+9665XXXXXXXX
 Email alert|تنبيه بالبريد
 Low stock email|بريد المخزون المنخفض
 Recipient email|البريد الإلكتروني للمستلم

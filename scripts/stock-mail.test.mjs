@@ -5,13 +5,13 @@ import {stockMail,resetStockMail,stockMessage} from '../lib/stock-mail.mjs';
 function fixture(){
   const item={id:'R-SP20001',min:5,qty:2,uom:'PCS',name:'Part',avgCost:100};
   const admin={role:'admin',id:'admin1'},request={item:item.id,to:'store@example.com',op:'preview'};
-  let record,sends=0;
+  const records=new Map();let sends=0;
   const pool={connect:async()=>pool,release(){},async query(sql,args){
     if(sql.startsWith('SELECT revision'))return {rows:[{product:item,revision:42}]};
-    if(sql.startsWith('SELECT *'))return {rows:[record]};
-    if(sql.startsWith('INSERT INTO crm_stock_mail'))record={owner:args[2],message:JSON.parse(args[3]),token:args[1],created_at:new Date(),status:'draft'};
-    if(sql.startsWith('UPDATE crm_stock_mail'))record.status=args[1]||'sent';
-    if(sql.startsWith('DELETE FROM crm_stock_mail'))record=null;
+    if(sql.startsWith('SELECT *'))return {rows:[records.get(args[0])]};
+    if(sql.startsWith('INSERT INTO crm_stock_mail'))records.set(args[0],{owner:args[2],message:JSON.parse(args[3]),token:args[1],created_at:new Date(),status:'draft'});
+    if(sql.startsWith('UPDATE crm_stock_mail'))for(const r of records.values())if(r.token===args[0])r.status=args[1]||'sent';
+    if(sql.startsWith('DELETE FROM crm_stock_mail'))for(const [id,r] of records)if(Array.isArray(args[0])?args[0].includes(id):r.token===args[0])records.delete(id);
     return {rows:[]};
   }};
   const call=(overrides={},user=admin,env={LOW_STOCK_EMAIL_FROM:'from@example.com',RESEND_API_KEY:'mock'})=>
@@ -53,4 +53,27 @@ test('zero threshold, replenished stock and extra recipients cannot create an al
   const {item}=fixture();
   for(const changes of [{min:0,qty:0},{qty:6}])assert.throws(()=>stockMessage({...item,...changes},'a@example.org',''));
   assert.throws(()=>stockMessage(item,'a@example.org\r\nBcc: b@example.com',''));
+});
+
+test('WhatsApp requires its own admin approval and resets after replenishment',async()=>{
+  const f=fixture(),wa={channel:'whatsapp',to:'050 123 4567'};
+  const mail=await f.call();
+  await assert.rejects(f.call(wa,{role:'manager'}));
+  await assert.rejects(f.call({...wa,to:'1234'}));
+  const draft=await f.call(wa);
+  assert.equal(draft.message.to,'+966501234567');
+  assert.equal(draft.message.text,mail.message.text);
+  const approve={...wa,op:'approve',approved:true,token:draft.token};
+  await assert.rejects(f.call({...approve,token:mail.token}));
+  await assert.rejects(f.call({...approve,approved:false}));
+  await assert.rejects(f.call({...approve,to:'+966501234568'}));
+  assert.equal((await f.call(approve)).status,'manual');
+  assert.equal(f.sends(),0);
+  f.item.qty=1;
+  assert.equal((await f.call(wa)).stale,true);
+  await f.call({...approve,op:'confirm-manual'});
+  assert.equal((await f.call(wa)).status,'sent');
+  assert.equal((await f.call()).status,'draft');
+  await resetStockMail(f.pool,{items:[f.item]},{items:[{...f.item,qty:12}]});
+  assert.equal((await f.call(wa)).status,'draft');
 });
