@@ -62,7 +62,8 @@ test('WhatsApp requires its own admin approval and resets after replenishment',a
   await assert.rejects(f.call({...wa,to:'1234'}));
   const draft=await f.call(wa);
   assert.equal(draft.message.to,'+966501234567');
-  assert.equal(draft.message.text,mail.message.text);
+  assert.match(mail.message.text,/Minimum level:/);
+  assert.match(draft.message.text,/Machine category: —\nAvailable stock: 2 PCS/);
   const approve={...wa,op:'approve',approved:true,token:draft.token};
   await assert.rejects(f.call({...approve,token:mail.token}));
   await assert.rejects(f.call({...approve,approved:false}));
@@ -95,4 +96,16 @@ test('contact picker is admin-approved, has no phone number and never sends auto
   await f.call({...pick,op:'confirm-manual',token:fresh.token});
   assert.equal((await f.call(pick)).status,'sent');
   assert.equal(f.sends(),0);
+});
+
+test('WhatsApp contact picker uses the short replenishment message',async()=>{
+  const f=fixture();
+  Object.assign(f.item,{id:'R-SP20606',machineCategory:'Printing',location:'Rack A',uom:'ROLL',name:'C.B.G. Wing Lamella Printing Doctor Blade 35mm x 0.20mm / 0.100 x 1.3mm'});
+  const draft=await f.call({item:f.item.id,op:'open-whatsapp',channel:'whatsapp',approved:true,to:undefined});
+  assert.equal(draft.message.text,`Item code: R-SP20606
+Description: C.B.G. Wing Lamella Printing Doctor Blade 35mm x 0.20mm / 0.100 x 1.3mm
+Machine category: — Printing
+Available stock: 2 ROLL
+
+Please review replenishment for this item.`);
 });
