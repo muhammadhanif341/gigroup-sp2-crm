@@ -1,3 +1,4 @@
+import {workshop} from '../lib/workshop.mjs';
 import {stockMail,resetStockMail} from '../lib/stock-mail.mjs';
 import {recordPrIssue,linkExistingPrIssue} from '../lib/pr-fulfillment.mjs';
 import { correctGoodsIssue } from '../lib/sap-correction.mjs';
@@ -56,6 +57,17 @@ export default async function handler(req,res) {
     res.setHeader('X-CRM-Role',user.role);
     if(user.role==='viewer' && (req.method!=='GET' || !['me','state','item-photo','purchase-requests'].includes(action))){
       error('General Department has read-only access.',403);
+    }
+    if(action==='workshop'){
+      if(user.role!=='admin')error('Administrator access required.',403);
+      if(write)await limit(pool,'workshop:'+user.id,40);
+      const result=await workshop(pool,user,req.method,body,url.searchParams.get('file'));
+      if(result.attachment){
+        res.setHeader('Content-Disposition','attachment; filename="workshop.'+result.ext+'"');
+        res.setHeader('Content-Type','application/octet-stream');
+        return res.status(200).send(result.attachment);
+      }
+      return json(res,200,result);
     }
     if(action==='stock-mail' && req.method==='POST'){
       if(user.role!=='admin')error('Administrator approval required.',403);

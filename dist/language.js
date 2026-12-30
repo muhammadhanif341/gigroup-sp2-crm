@@ -3,6 +3,8 @@
   const key='gigroup.language';
   const ar=new Map();
   const vocabulary=`
+Workshop CMMS|إدارة صيانة المركبات
+Vehicles, inspections, maintenance and costs|المركبات والفحوصات والصيانة والتكاليف
 WhatsApp|واتساب
 Open WhatsApp|فتح واتساب
 Use a mobile number with country code, e.g. +9665XXXXXXXX.|أدخل رقم الجوال مع رمز الدولة مثل ‎+9665XXXXXXXX
@@ -581,7 +583,7 @@ Low stock|مخزون منخفض
   function update(root){
     if(root.nodeType===3){
       const el=root.parentElement;
-      if(!el || el.closest('script,style,textarea,datalist,[data-language],svg,[contenteditable],.itemrecord-link,[data-line-results]'))return;
+      if(!el || el.closest('#workshop,#workshop-dialog,script,style,textarea,datalist,[data-language],svg,[contenteditable],.itemrecord-link,[data-line-results]'))return;
       if(el.closest('[data-item-description],td[data-field="description"],.label-selection small,.pr-card strong,.card h3'))return;
       const businessTerm=el.closest('[data-term],td[data-field=uom],td[data-label="Dept Desc"],td[data-label="Prod Line"],td[data-label="Status"],option');
       const cell=el.closest('td');

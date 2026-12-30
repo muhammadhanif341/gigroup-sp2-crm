@@ -1,0 +1,30 @@
+#workshop{min-width:0}
+#workshop :is(.ws-top,.ws-tabs,.ws-profile){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#workshop .ws-top{margin-bottom:18px}
+#workshop :is(.ws-top select,.ws-top input){max-width:100%;flex:1 1 180px}
+#workshop .ws-profile{border-inline-start:3px solid var(--accent);padding-inline-start:14px;margin-bottom:16px}
+#workshop .ws-profile strong{font-size:18px;overflow-wrap:anywhere}
+#workshop .ws-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}
+#workshop .ws-metrics button{text-align:start;white-space:normal;padding:16px;border-radius:14px}
+#workshop .ws-metrics strong{display:block;font-size:clamp(16px,1.6vw,24px);margin-top:9px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#workshop .ws-metrics button:first-child strong{color:var(--accent)}
+#workshop .panel{padding:18px;min-width:0}
+#workshop .ws-tabs{padding-bottom:15px;border-bottom:1px solid var(--line);margin-bottom:15px}
+#workshop .ws-scroll{overflow:auto;max-height:62vh}
+#workshop table{width:100%;border-collapse:separate;border-spacing:0}
+#workshop td{max-width:290px;white-space:normal;overflow-wrap:anywhere;min-width:105px;padding:13px 10px}
+#workshop th{position:sticky;top:0;z-index:1;background:#24365c;color:white;letter-spacing:normal;white-space:nowrap;padding:13px 10px}
+#workshop :is(th,td){text-align:start}
+#workshop .ws-plate{font-weight:bold;white-space:nowrap;margin:3px;padding:7px 10px}
+#workshop .ws-tag{display:inline-block;padding:5px 9px;border-radius:8px;background:var(--deep)}
+#workshop .late{color:#fff;background:#ad293e}
+#workshop .soon{color:#4f3004;background:#ffd892}
+#workshop a{color:var(--accent)}
+#workshop-dialog{width:min(680px,94vw);max-height:92dvh;box-sizing:border-box;overflow:auto}
+#workshop-dialog .ws-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:end}
+#workshop-dialog label{display:block;margin-top:13px}
+#workshop-dialog :is(input,select,textarea){display:block;box-sizing:border-box;width:100%;margin-top:6px}
+#workshop-dialog [role=alert]{color:#e06051}
+body:has(#workshop-dialog[open]){overflow:hidden}
+@media(max-width:920px){#workshop .ws-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){#workshop-dialog .ws-fields{grid-template-columns:minmax(0,1fr)}#workshop .panel{padding:10px}#workshop .ws-tabs button{flex:1 1 40%}#workshop .ws-metrics button{padding:12px}}

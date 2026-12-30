@@ -86,6 +86,7 @@ function crmForgotPassword(){
   };
 }
 function crmShowLogin(setup=false){
+  window.workshopUI?.clear();
   if(typeof offlineIssues!=='undefined')offlineIssues.clear();
   crmPanel(setup?'Create owner account':'Sign in',`<p>${setup?'Choose your administrator email and password. This setup works once.':'Use your company account on any device.'}</p><form id="cloudlogin">${setup?'<label for="cloudname">Your name</label><input id="cloudname" name="name" required maxlength="100" autocomplete="name">':''}<label for="cloudemail">Email</label><input id="cloudemail" name="email" type="email" required autocomplete="username"><label for="cloudpassword">Password ${setup?'(at least 8 characters)':''}</label><input id="cloudpassword" name="password" type="password" required minlength="${setup?8:1}" maxlength="128" autocomplete="${setup?'new-password':'current-password'}">${setup?'':'<a class="auth-text-link" href="#forgot-password" onclick="event.preventDefault();crmForgotPassword()">Forgot Password?</a>'}<button class="primary" style="margin-top:22px;width:100%">${setup?'Create owner account':'Sign in'}</button></form>`);
   document.getElementById('cloudlogin').onsubmit=async event=>{
