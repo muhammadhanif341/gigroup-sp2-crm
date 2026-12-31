@@ -128,10 +128,12 @@ window.workshopUI=(()=>{
       if(view==='crm'){window.selectWorkspace('CRM');return}
       if(!Object.hasOwn(names,view))return;
       if(tab!==view)window.mobileBack?.remember();
+      if(view==='vehicle')vehicle='';
       tab=view;month=stateFilter=search='';draw();
     };
-    $('headerpage').textContent='CMMS · '+names[tab];
-    $('title').textContent=names[tab];
+    const title=tab==='dashboard'&&vehicle?t('Vehicle dashboard','لوحة المركبة'):names[tab];
+    $('headerpage').textContent='CMMS · '+title;
+    $('title').textContent=title;
   }
   const priorities=['Urgent','Non-urgent','Periodic maintenance'];
   const priorityRank=['Urgent','High','Normal','Non-urgent','Periodic maintenance'];
@@ -182,10 +184,46 @@ window.workshopUI=(()=>{
     return `<p>${rows.length} · ${t('Urgent first, then earliest arrival within each priority. Wait includes parts delays.','العاجل أولاً ثم الأسبق وصولاً ضمن كل أولوية. يشمل الانتظار تأخير القطع.')}</p>`+
       (cards.join('')||`<p>${vehicles.length?t('No matching vehicles.','لا توجد مركبات مطابقة.'):t('Add a vehicle first.','أضف مركبة أولاً.')}</p>`);
   }
+  function vehicleOverview(car){
+    const photo=['jpg','png'].includes(car.ext);
+    const file='/api/crm?action=workshop&amp;file='+encodeURIComponent(car.id);
+    const info=(label,value)=>`<div><dt>${label}</dt><dd dir="auto">${esc(value||'—')}</dd></div>`;
+    const recent=records.filter(r=>r.vehicle===car.id&&r.status!=='Cancelled').sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
+    const last=recent.find(r=>r.kind==='service'&&r.status==='Completed');
+    const inspection=recent.find(r=>r.kind==='inspection'&&['Passed','Failed'].includes(r.status));
+    const waiting=recent.find(inQueue);
+    return `<section class="panel ws-vehicle-overview">
+      ${photo?`<a class="ws-car-photo" href="${file}&amp;preview=1" target="_blank" rel="noopener"><img alt="${esc(car.plate)}" src="${file}&amp;preview=1"></a>`:''}
+      <div class="ws-car-body">
+        <div class="ws-car-heading">${plateButton(car,'history')}<div><h3>${esc(vehicleDetails(car)||t('Vehicle dashboard','لوحة المركبة'))}</h3>
+          <span>${esc([statusText(car.status),categories()[car.plateCategory]].filter(Boolean).join(' · '))}</span></div></div>
+        <dl>
+          ${info(t('Driver','السائق'),person(car,'driver'))}
+          ${info(t('Odometer','العداد'),odometer(car.km))}
+          ${info(t('VIN / chassis','رقم الهيكل'),car.vin)}
+          ${info(t('Last service','آخر صيانة'),last&&last.date+' · '+last.title)}
+          ${info(t('Last inspection','آخر فحص'),inspection&&inspection.date+' · '+statusText(inspection.status))}
+          ${info(t('Maintenance queue','قائمة انتظار الصيانة'),waiting&&statusText(waiting.status)+' · '+waiting.title)}
+        </dl>
+        ${car.notes?'<p>'+esc(car.notes)+'</p>':''}
+        <div class="ws-car-actions">
+          ${button('tab',t('View history','عرض السجل'),'history','primary')}
+          ${button('edit',t('Edit vehicle','تعديل المركبة'),car.id)}
+          ${button('tab',t('All vehicles','كل المركبات'),'vehicle')}
+          ${car.ext?`<a href="${file}" download>${t('Download','تنزيل')} ${car.ext.toUpperCase()} ↓</a>`:''}
+        </div>
+      </div></section>`;
+  }
+  function showCar(id){
+    if(byId.get(id)?.kind!=='vehicle')return;
+    window.mobileBack?.remember();
+    vehicle=id;tab='dashboard';month=stateFilter=search='';
+    draw();
+  }
   function dashboard(due,open){
     const list=(title,rows,view)=>`<section class="panel"><div class="ws-top"><h3>${title}</h3>${button('tab',t('View all','عرض الكل'),view)}</div>
       ${rows.slice(0,6).map(r=>`<button class="ws-job" data-act="edit" data-id="${r.id}"><span><b>${esc(byId.get(r.vehicle)?.plate)}</b> · ${esc(r.title)}</span><small>${esc(r.kmDue?r.nextKm+' km':r.due||r.date)} ${r.time&&(!r.due||r.due===r.date)?esc(r.time):''}</small></button>`).join('')||`<p>${t('No pending records','لا توجد سجلات معلقة')}</p>`}</section>`;
-    return `<div class="ws-top"><b>${vehicles.filter(selected).length} · ${labels().vehicle}</b>
+    return `<div class="ws-top"><b>${vehicle?t('Quick actions','إجراءات سريعة'):vehicles.length+' · '+labels().vehicle}</b>
       ${vehicles.length?button('add',t('+ Inspection','+ فحص'),'inspection')+button('add',t('+ Work order','+ أمر صيانة'),'service')+button('add',t('+ Invoice','+ فاتورة'),'invoice'):''}</div>
       <button class="ws-queue-link" data-act="tab" data-id="queue"><strong>${labels().queue}</strong><span>${records.filter(r=>inQueue(r)&&selected(r)).length} · ${t('Active','نشطة')} ›</span></button>
       <div class="ws-duo">${list(labels().due,due,'due')}${list(t('Open work orders','أوامر الصيانة المفتوحة'),open.sort((a,b)=>a.date.localeCompare(b.date)),'open')}</div>`;
@@ -221,7 +259,7 @@ window.workshopUI=(()=>{
     const name=vehicle?byId.get(vehicle):null;
     root.innerHTML=`<div class="ws-top"><select id="ws-car" aria-label="${names.vehicle}">${options([['',t('All vehicles','كل المركبات')],...fleet()],vehicle)}</select>
       ${button('load',t('Refresh','تحديث'))}${button('add',t('+ Add vehicle','+ إضافة مركبة'),'vehicle','primary')}</div>
-      ${name?`<div class="ws-profile"><strong>${esc([name.plate,vehicleDetails(name)].filter(Boolean).join(' · '))}</strong><span>${odometer(name.km)} · ${esc(person(name,'driver')||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
+      ${name&&tab==='dashboard'?vehicleOverview(name):name?`<div class="ws-profile"><strong>${esc([name.plate,vehicleDetails(name)].filter(Boolean).join(' · '))}</strong><span>${odometer(name.km)} · ${esc(person(name,'driver')||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
       <div class="ws-metrics">${cards.map(([key,title,n])=>`<button data-act="tab" data-id="${key}"><span>${title}</span><strong>${n}</strong></button>`).join('')}</div>
       ${tab==='dashboard'?dashboard(due,open):tab==='reports'?reports(invoices):`<section class="panel">
       <div class="ws-top"><input id="ws-search" type="search" placeholder="${t('Search this list…','بحث في القائمة…')}" value="${esc(search)}">
@@ -230,7 +268,12 @@ window.workshopUI=(()=>{
       ${button('reset',t('Reset filters','مسح الفلاتر'))}
       ${vehicles.length&&!['due','vehicle','history'].includes(tab)?button('add',({queue:t('+ Add to waiting list','+ إضافة إلى قائمة الانتظار'),inspection:t('+ Inspection','+ فحص'),document:t('+ Document','+ وثيقة'),service:t('+ Work order','+ أمر صيانة'),invoice:t('+ Invoice','+ فاتورة')})[tab],tab,'primary'):''}</div>
       <div id="ws-list"></div></section>`}`;
-    $('ws-car').onchange=e=>{vehicle=e.target.value;search='';draw()};
+    $('ws-car').onchange=e=>{
+      const id=e.target.value;
+      if(id&&['vehicle','dashboard'].includes(tab))return showCar(id);
+      if(tab==='dashboard'&&vehicle)window.mobileBack?.remember();
+      vehicle=id;search='';draw();
+    };
     if(tab==='dashboard')return;
     if(tab==='reports'){$('ws-period').onchange=e=>{month=e.target.value;draw()};return}
     $('ws-search').oninput=e=>{search=e.target.value;list()};
@@ -257,7 +300,8 @@ window.workshopUI=(()=>{
         const detail=r.kind==='invoice'?money(r.total)+(r.work&&byId.has(r.work)?' · '+esc(byId.get(r.work).title):''):esc([r.reference,person(r,'driver'),person(r,'technician'),r.next&&tab!=='due'?t('Next ','التالي ')+r.next:'',r.nextKm?r.nextKm+' km':'',r.notes].filter(Boolean).join(' · ')||'—');
         const cells=tab==='vehicle'?[link+' '+esc(vehicleDetails(r))+(r.plateCategory?'<br><small>'+esc(categories()[r.plateCategory])+'</small>':''),esc([person(r,'driver'),r.vin].filter(Boolean).join(' · ')||'—'),odometer(r.km),badge,money((costs.get(r.id)||0)/100)]:
           [link,esc((['due','history'].includes(tab)?names[r.kind]+' · ':'')+(r.title||r.vendor+' · '+r.invoice)),esc((tab==='due'?r.due||'—':r.date)+(r.time&&(!r.due||r.due===r.date)?' '+r.time:'')),badge,detail];
-        return `<tr>${cells.map(v=>'<td>'+v+'</td>').join('')}<td>${button('edit',t('Edit','تعديل'),r.id)} ${r.ext?`<a href="/api/crm?action=workshop&amp;file=${r.id}" download>${t('File','ملف')} ↓</a>`:''}</td></tr>`;
+        const rowAction=tab==='vehicle'?` class="ws-vehicle-row" data-act="car" data-id="${esc(r.id)}"`:'';
+        return `<tr${rowAction}>${cells.map(v=>'<td>'+v+'</td>').join('')}<td>${button('edit',t('Edit','تعديل'),r.id)} ${r.ext?`<a href="/api/crm?action=workshop&amp;file=${r.id}" download>${t('File','ملف')} ↓</a>`:''}</td></tr>`;
       });
       const hint=tab==='invoice'?t('Total ','الإجمالي ')+sum(rows.filter(r=>r.status!=='Cancelled'))+t(' · Paid ',' · مدفوع ')+sum(rows.filter(r=>r.status==='Paid'))+t(' · Unpaid ',' · غير مدفوع ')+sum(rows.filter(r=>r.status==='Unpaid')):tab==='due'?t('Includes mileage due and failed inspections','يشمل استحقاق العداد والفحص الراسب'):t('Riyadh time','توقيت الرياض');
       $('ws-list').innerHTML=`<p>${rows.length} · ${hint}</p>`+(lines.length?`<div class="ws-scroll"><table><thead><tr>${cols.map(c=>'<th>'+c+'</th>').join('')}<th></th></tr></thead><tbody>${lines.join('')}</tbody></table></div>`: `<p>${!vehicles.length?t('Add a vehicle to start its workshop history.','أضف مركبة لبدء سجل الصيانة.'):t('No matching records.','لا توجد سجلات مطابقة.')}</p>`);
@@ -283,7 +327,7 @@ window.workshopUI=(()=>{
     if(!match||![...match[2]].every(k=>letters[k]))return button(act,car.plate,car.id,'ws-plate');
     const [,num,code]=match;
     const strip=car.plateCategory==='commercial'?'#3084ff':car.plateCategory==='public'?'#ffca0a':'#fff';
-    const label=act==='cost'?t('Invoices','الفواتير'):t('Vehicle history','سجل المركبة');
+    const label=act==='cost'?t('Invoices','الفواتير'):act==='history'?t('Vehicle history','سجل المركبة'):t('Vehicle dashboard','لوحة المركبة');
     // Separate text positions keep both alphabets in physical plate order in RTL.
     const line=(y,ar)=>[...code].map((k,i)=>`<text x="${198+39*i}" y="${y}">${ar?letters[k]:k}</text>`).join('');
     return `<button type="button" class="ws-mini-plate" data-act="${act}" data-id="${esc(car.id)}" aria-label="${label} · ${esc(car.plate)}" title="${label} · ${esc(car.plate)}">
@@ -386,7 +430,7 @@ window.workshopUI=(()=>{
     input.push(select('status',t('Status','الحالة'),(kind==='queue'&&!r.id?['Waiting']:states[kind]).map(s=>[s,statusText(s)]),r.status||states[kind][0]));
     dialog.innerHTML=`<form><h2>${labels()[kind]}</h2>${kind==='vehicle'?plateEditor(r):''}<div class="ws-fields">${input.join('')}</div>
       <label>${t('Notes','ملاحظات')}<textarea name="notes" maxlength="1200">${esc(r.notes||'')}</textarea></label>
-      <label>${r.ext?t('Replace file','استبدال الملف'):t('Attach file','إرفاق ملف')} · PDF / JPG / PNG · 2 MB<input type="file" accept="application/pdf,image/jpeg,image/png"></label>
+      <label>${r.ext?t('Replace file','استبدال الملف'):kind==='vehicle'?t('Vehicle photo or file','صورة المركبة أو ملف'):t('Attach file','إرفاق ملف')} · PDF / JPG / PNG · 2 MB<input type="file" accept="application/pdf,image/jpeg,image/png"></label>
       <p role="alert"></p><div class="actions"><button type="button">${t('Cancel','إلغاء')}</button><button class="primary" type="submit">${t('Save','حفظ')}</button></div></form>`;
     const form=dialog.querySelector('form'),el=k=>form.elements.namedItem(k);
     const setDriver=bindName(el,'driver');
@@ -435,13 +479,18 @@ window.workshopUI=(()=>{
     const {act,id}=b.dataset;
     if(act==='load')return load();
     if(act==='add')return edit(id);
-    if(act==='cost'||act==='car'||act==='tab')window.mobileBack?.remember();
+    if(act==='car'){
+      if(b.tagName==='TR'&&e.target.closest('a'))return;
+      return showCar(id);
+    }
+    if(act==='cost'||act==='history'||act==='tab')window.mobileBack?.remember();
     if(act==='cost'){vehicle=id;tab='invoice';search=stateFilter='';draw();return}
     if(act==='edit')return edit(byId.get(id).kind,byId.get(id));
     search=stateFilter='';
     if(!(['history','invoice','reports'].includes(tab)&&['unpaid','invoice'].includes(id)))month='';
-    if(act==='car'){vehicle=id;tab='history'}
+    if(act==='history'){vehicle=id;tab='history'}
     if(act==='tab'){
+      if(id==='vehicle')vehicle='';
       tab=id==='open'?'service':id==='unpaid'?'invoice':id;
       stateFilter=id==='open'?'open':id==='unpaid'?'Unpaid':'';
     }

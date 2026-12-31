@@ -59,6 +59,11 @@ test('workshop dashboard handles expiry, mileage, superseded tasks, cancelled co
   assert.equal(ui.alerts(ui.rows(),'2026-12-30').map(r=>r.id).sort().join(','),'b,d');
   const before=ui.snapshot();
   node('workshop').onclick({target:{closest:()=>({dataset:{act:'car',id:'v'}})}});
+  assert.equal(ui.snapshot().tab,'dashboard');
+  assert.equal(ui.snapshot().vehicle,'v');
+  assert.match(node('workshop').innerHTML,/Last service/);
+  assert.match(node('workshop').innerHTML,/View history/);
+  node('workshop').onclick({target:{closest:()=>({dataset:{act:'tab',id:'history'}})}});
   assert.match(node('ws-list').innerHTML,/Insurance/);
   assert.match(node('ws-list').innerHTML,/Oil/);
   assert.equal(ui.snapshot().tab,'history');ui.restore(before);assert.equal(ui.snapshot().tab,'vehicle');
@@ -255,4 +260,32 @@ test('compact KSA plates retain physical letter order, categories and button act
     assert.match(render({id:'v',plate:'9 HKS',plateCategory:'public'}),/#ffca0a/);
     assert.doesNotMatch(render({id:'v',plate:'legacy'}),/<svg/);
   }
+});
+
+test('vehicle selector opens a scoped dashboard with protected photo and separate history',async()=>{
+  const nodes={},node=k=>nodes[k]??={};
+  const rows=[
+    {id:'a',kind:'vehicle',data:{...vehicle,plate:'123 HKS',driver:'Salem'},ext:'jpg'},
+    {id:'b',kind:'vehicle',data:{...vehicle,plate:'6198 EJR'},ext:'pdf'},
+    {id:'s',kind:'service',data:{vehicle:'a',title:'Filter change',status:'Completed',date:'2026-01-02'}},
+    {id:'x',kind:'service',data:{vehicle:'b',title:'Other task',status:'Scheduled',date:'2026-01-03'}},
+    {id:'i',kind:'invoice',data:{vehicle:'b',status:'Paid',total:999,date:'2026-01-03'}}
+  ];
+  const trail=[];
+  const c={window:{mobileBack:{remember:()=>trail.push(ui.snapshot())}},document:{body:{dataset:{role:'workshop_engineer'}},documentElement:{lang:'en'}},page:'Workshop CMMS',MutationObserver:class{observe(){}},$:node,esc:String,crmRequest:async()=>({rows})};
+  vm.runInNewContext(fs.readFileSync('dist/workshop.js','utf8'),c);
+  const ui=c.window.workshopUI;await ui.load();
+  assert.match(node('ws-list').innerHTML,/ws-vehicle-row/);
+  node('ws-car').onchange({target:{value:'a'}});
+  assert.equal(ui.snapshot().tab,'dashboard');
+  assert.match(node('workshop').innerHTML,/<img .*file=a&amp;preview=1/);
+  assert.match(node('workshop').innerHTML,/Filter change/);
+  assert.doesNotMatch(node('workshop').innerHTML,/Other task|999.00/);
+  node('ws-car').onchange({target:{value:'b'}});
+  assert.match(node('workshop').innerHTML,/Download PDF/);
+  assert.doesNotMatch(node('workshop').innerHTML,/<img |Filter change/);
+  assert.match(node('workshop').innerHTML,/SAR 999.00/);
+  ui.restore(trail.pop());assert.equal(ui.snapshot().vehicle,'a');
+  ui.restore(trail.pop());assert.equal(ui.snapshot().tab,'vehicle');
+  assert.equal(ui.snapshot().vehicle,'');
 });

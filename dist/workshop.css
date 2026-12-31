@@ -105,3 +105,19 @@ body[data-workspace="cmms"] #labels-resume,.crmblocked #labels-resume{display:no
 #workshop button.ws-mini-plate svg{display:block;width:100%;height:auto;direction:ltr;letter-spacing:normal;pointer-events:none}
 #workshop button.ws-mini-plate:is(:hover,:focus-visible){outline:2px solid #5295ed;outline-offset:2px}
 @media(max-width:600px){#workshop button.ws-mini-plate{width:128px}}
+
+#workshop .ws-vehicle-row{cursor:pointer}
+#workshop .ws-vehicle-overview{display:flex;align-items:stretch;gap:22px;margin-bottom:18px}
+#workshop .ws-car-photo{display:grid;place-items:center;flex:0 0 30%;background:#8997aa16;border-radius:12px;overflow:hidden}
+#workshop .ws-car-photo img{display:block;width:100%;height:clamp(180px,22vw,300px);object-fit:contain}
+#workshop .ws-car-body{flex:1;min-width:0;overflow-wrap:anywhere}
+#workshop :is(.ws-car-heading,.ws-car-actions){display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#workshop .ws-car-heading h3{font-size:20px;margin:0 0 5px}
+#workshop .ws-car-body dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding-block:16px;border-block:1px solid var(--line)}
+#workshop .ws-car-body dt{font-size:12px;color:var(--muted)}
+#workshop .ws-car-body dd{margin:5px 0 0;font-weight:600}
+@media(max-width:850px){
+  #workshop .ws-vehicle-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  #workshop .ws-car-body dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #workshop .ws-car-actions button{flex:1 1 auto}
+}

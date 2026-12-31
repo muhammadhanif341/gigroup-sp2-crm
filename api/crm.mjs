@@ -64,8 +64,9 @@ export default async function handler(req,res) {
       if(write)await limit(pool,'workshop:'+user.id,40);
       const result=await workshop(pool,user,req.method,body,url.searchParams.get('file'));
       if(result.attachment){
-        res.setHeader('Content-Disposition','attachment; filename="workshop.'+result.ext+'"');
-        res.setHeader('Content-Type','application/octet-stream');
+        const image=url.searchParams.get('preview')==='1'&&['jpg','png'].includes(result.ext);
+        res.setHeader('Content-Disposition',(image?'inline':'attachment')+'; filename="workshop.'+result.ext+'"');
+        res.setHeader('Content-Type',image?(result.ext==='jpg'?'image/jpeg':'image/png'):'application/octet-stream');
         return res.status(200).send(result.attachment);
       }
       return json(res,200,result);
