@@ -1,5 +1,5 @@
-const CACHE='gigroup-offline-stock-out-v1';
-const shell=['/','/offline.html','/theme.js','/theme.css','/dark-theme.css','/language.js','/language.css','/print-header.js','/print-header.css','/inventory-cards.css','/xlsx.full.min.js','/jsQR.js','/qr-generator.js','/inventory-labels.js','/item-photos.js','/sap-completion.js','/pwa.js','/purchase-requests.js','/offline-stock-out.js','/cloud.js'];
+const CACHE='gigroup-offline-stock-out-v2';
+const shell=['/','/offline.html','/theme.js','/theme.css','/dark-theme.css','/language.js','/language.css','/print-header.js','/print-header.css','/inventory-cards.css','/xlsx.full.min.js','/jsQR.js','/qr-generator.js','/inventory-labels.js','/item-photos.js','/sap-completion.js','/pwa.js','/workshop.js','/workshop.css','/purchase-requests.js','/offline-stock-out.js','/cloud.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
   await cache.addAll(shell.map(path=>new Request(path,{cache:'reload'})));
@@ -16,7 +16,7 @@ self.addEventListener('fetch',event=>{
   if(!shell.includes(path))return;
   event.respondWith((async()=>{
     try{
-      const res=await fetch(req);
+      const res=await fetch(req,{cache:'no-cache'});
       if(res.ok&&!url.search){const cache=await caches.open(CACHE);await cache.put(path,res.clone())}
       return res;
     }catch{

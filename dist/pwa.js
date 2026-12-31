@@ -8,29 +8,51 @@ window.addEventListener('online',updatePWAConnection);window.addEventListener('o
 async function installGIGROUPApp(){if(pwaIsInstalled())return;if(gigroupInstallPrompt){const prompt=gigroupInstallPrompt;gigroupInstallPrompt=null;try{await prompt.prompt();await prompt.userChoice}catch{showPWAInstallSteps()}return}showPWAInstallSteps()}
 function showPWAInstallSteps(){const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);document.getElementById('installappsteps').innerHTML=ios?'<p>On iPhone / iPad:</p><ol><li>Open this CRM in Safari.</li><li>Tap the <strong>Share</strong> button.</li><li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li></ol>':'<p>On Android:</p><ol><li>Open this CRM in Chrome and sign in if asked.</li><li>Tap the browser menu <strong>⋮</strong>.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li></ol><p>On a computer, look for the install option in the browser address bar or menu.</p>';document.getElementById('installappdialog').showModal()}
 window.addEventListener('load',()=>{updatePWAInstallUI();updatePWAConnection();if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(()=>{ /* Browser-menu installation remains available; no false offline claim. */ })});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body?.classList.contains('draweropen'))closeMobileNavigation()});
-
-// Keep screen details in memory only. One history entry catches mobile Back
-// even on the initial screen, without filling browser history on each redraw.
+// Use platform close requests for installed Android apps. Keep the actual
+// screens in memory so history never contains employee or vehicle data.
 window.mobileBack=(()=>{
-  const trail=[];
-  let active=false,restoring=false,armed=false;
+  const trail=[],opened=[];
   const marker='gigroupBack';
-  function arm(){
+  let active=false,restoring=false,watcher=null,armed=false,resumable=false;
+  function watch(){
+    if(!active||watcher||!window.CloseWatcher)return;
+    try{
+      const instance=new window.CloseWatcher();
+      watcher=instance;
+      instance.addEventListener('close',()=>{
+        if(watcher!==instance)return;
+        watcher=null;
+        // A modal has its own platform close handler and may share a group.
+        if(document.querySelectorAll('dialog[open]').length){setTimeout(watch,0);return}
+        handleBack(false);
+      });
+    }catch{watcher=null}
+  }
+  function guard(){
     if(!active||armed)return;
     try{
       if(!history.state?.[marker])history.pushState({...history.state,[marker]:true},'');
       armed=true;
-    }catch{ /* Navigation still works when the browser disables history. */ }
+    }catch{ /* The platform close handler can operate without history. */ }
+  }
+  function arm(){
+    watch();
+    guard();
   }
   function reset(){
-    active=armed=false;
+    watcher?.destroy();
+    watcher=null;
+    active=armed=resumable=false;
     trail.length=0;
+    opened.length=0;
   }
   function start(){
     reset();
     active=!!window.matchMedia?.('(pointer: coarse), (max-width: 900px), (display-mode: standalone)').matches||pwaIsInstalled();
-    arm();
+    watch();
+    // A history entry created before the first tap can be skipped by Chrome.
+    // With native handling, wait for the first interaction to add a fallback.
+    if(!watcher||history.state?.[marker]||window.navigator?.userActivation?.hasBeenActive)guard();
   }
   function remember(){
     if(!active||restoring)return;
@@ -44,7 +66,6 @@ window.mobileBack=(()=>{
       if(previous.workshop&&page==='Workshop CMMS')window.workshopUI.restore(previous.workshop);
     }finally{restoring=false}
   }
-  const opened=[];
   document.addEventListener('beforetoggle',e=>{
     if(e.target.tagName!=='DIALOG')return;
     const i=opened.indexOf(e.target);
@@ -61,9 +82,8 @@ window.mobileBack=(()=>{
     if(document.body.classList.contains('draweropen')){closeMobileNavigation();return true}
     return false;
   }
-  window.addEventListener('popstate',event=>{
-    if(!active||!armed||event.state?.[marker])return;
-    armed=false;
+  function handleBack(fromHistory){
+    if(!active)return;
     if(dismiss()){arm();return}
     if(trail.length){
       arm();
@@ -81,14 +101,33 @@ window.mobileBack=(()=>{
       arm();
       return;
     }
-    // Back has already returned to the original entry. Allow leaving it.
-    if(history.length>2)history.back();
-    else{
+    const extra=!fromHistory&&armed;
+    const prior=history.length>(armed||fromHistory?2:1);
+    reset();
+    resumable=true;
+    if(prior){
+      if(extra)history.go(-2);else history.back();
+    }else{
+      if(extra)history.back();
       window.close();
-      setTimeout(()=>{if(!armed)toast(ar?'اضغط رجوع مرة أخرى للخروج':'Press Back again to exit')},350);
+      setTimeout(()=>{if(!active)toast(ar?'اضغط رجوع مرة أخرى للخروج':'Press Back again to exit')},350);
     }
+  }
+  window.addEventListener('popstate',event=>{
+    if(!active||!armed||event.state?.[marker])return;
+    armed=false;
+    handleBack(true);
   });
-  document.addEventListener('pointerdown',arm,true);
-  document.addEventListener('keydown',arm,true);
+  document.addEventListener('click',()=>{
+    if(resumable)start();
+    arm();
+  },true);
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&document.body?.classList.contains('draweropen')){
+      event.preventDefault();closeMobileNavigation();return;
+    }
+    arm();
+  },true);
+  window.addEventListener('pageshow',e=>{if(e.persisted&&resumable)start();else watch()});
   return {start,reset,remember};
 })();
