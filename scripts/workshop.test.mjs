@@ -52,14 +52,16 @@ test('workshop dashboard handles expiry, mileage, superseded tasks, cancelled co
   ];
   const nodes={},node=k=>nodes[k]??={};
   const c={window:{},document:{body:{dataset:{role:'admin'}},documentElement:{lang:'en'}},page:'Workshop CMMS',MutationObserver:class{observe(){}},$:node,esc:String,crmRequest:async()=>({rows})};
-  const src=fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate};','return {load,clear,alerts,rows:()=>records};');
+  const src=fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate,snapshot,restore};','return {load,clear,snapshot,restore,alerts,rows:()=>records};');
   vm.runInNewContext(src,c);
   const ui=c.window.workshopUI;await ui.load();
   assert.match(node('ws-list').innerHTML,/SAR 25.40/);
   assert.equal(ui.alerts(ui.rows(),'2026-12-30').map(r=>r.id).sort().join(','),'b,d');
+  const before=ui.snapshot();
   node('workshop').onclick({target:{closest:()=>({dataset:{act:'car',id:'v'}})}});
   assert.match(node('ws-list').innerHTML,/Insurance/);
   assert.match(node('ws-list').innerHTML,/Oil/);
+  assert.equal(ui.snapshot().tab,'history');ui.restore(before);assert.equal(ui.snapshot().tab,'vehicle');
   c.document.documentElement.lang='ar';await ui.load();assert.match(node('workshop').innerHTML,/المركبات/);
 });
 
@@ -81,7 +83,7 @@ test('engineer can manage CMMS, with only identity returned at startup and no CR
 
 test('Saudi plate editor supports both languages, category changes and legacy edits',()=>{
   const c={window:{},MutationObserver:class{observe(){}},document:{documentElement:{lang:'en'}},$:()=>({}),esc:String};
-  vm.runInNewContext(fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate};','return {plateEditor,bindPlate,plateSearch};'),c);
+  vm.runInNewContext(fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate,snapshot,restore};','return {plateEditor,bindPlate,plateSearch};'),c);
   const {plateEditor,bindPlate,plateSearch}=c.window.workshopUI;
   const html=plateEditor({plate:'2016 HKS',plateCategory:'commercial',id:'v'});
   assert.match(html,/value="commercial" checked/);

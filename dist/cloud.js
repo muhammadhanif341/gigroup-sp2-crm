@@ -86,6 +86,7 @@ function crmForgotPassword(){
   };
 }
 function crmShowLogin(setup=false){
+  window.mobileBack?.reset();
   choosingWorkspace=false;
   document.body.dataset.workspace='';
   document.body.dataset.role='';
@@ -106,13 +107,19 @@ function crmShowLogin(setup=false){
 let choosingWorkspace=false;
 function selectWorkspace(system){
   if(!crmReady||crmUser?.role!=='admin'||!['CRM','CMMS'].includes(system))return;
+  const fromChoice=choosingWorkspace;
   choosingWorkspace=false;
+  if(fromChoice)page=system==='CMMS'?'Workshop CMMS':'Dashboard';
   document.getElementById('cloudgate').innerHTML='';
   document.documentElement.classList.remove('crmblocked');
   go(system==='CMMS'?'Workshop CMMS':'Dashboard');
 }
 function startWorkspace(){
   crmUnlock();
+  window.mobileBack?.start();
+  showWorkspaceChoice();
+}
+function showWorkspaceChoice(){
   if(crmUser.role!=='admin')return;
   choosingWorkspace=true;
   crmPanel('Choose your workspace',`<div class="workspace-choice">

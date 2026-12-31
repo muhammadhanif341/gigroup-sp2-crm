@@ -9,3 +9,86 @@ async function installGIGROUPApp(){if(pwaIsInstalled())return;if(gigroupInstallP
 function showPWAInstallSteps(){const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);document.getElementById('installappsteps').innerHTML=ios?'<p>On iPhone / iPad:</p><ol><li>Open this CRM in Safari.</li><li>Tap the <strong>Share</strong> button.</li><li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li></ol>':'<p>On Android:</p><ol><li>Open this CRM in Chrome and sign in if asked.</li><li>Tap the browser menu <strong>⋮</strong>.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li></ol><p>On a computer, look for the install option in the browser address bar or menu.</p>';document.getElementById('installappdialog').showModal()}
 window.addEventListener('load',()=>{updatePWAInstallUI();updatePWAConnection();if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(()=>{ /* Browser-menu installation remains available; no false offline claim. */ })});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body?.classList.contains('draweropen'))closeMobileNavigation()});
+
+// Keep screen details in memory only. One history entry catches mobile Back
+// even on the initial screen, without filling browser history on each redraw.
+window.mobileBack=(()=>{
+  const trail=[];
+  let active=false,restoring=false,armed=false;
+  const marker='gigroupBack';
+  function arm(){
+    if(!active||armed)return;
+    try{
+      if(!history.state?.[marker])history.pushState({...history.state,[marker]:true},'');
+      armed=true;
+    }catch{ /* Navigation still works when the browser disables history. */ }
+  }
+  function reset(){
+    active=armed=false;
+    trail.length=0;
+  }
+  function start(){
+    reset();
+    active=!!window.matchMedia?.('(pointer: coarse), (max-width: 900px), (display-mode: standalone)').matches||pwaIsInstalled();
+    arm();
+  }
+  function remember(){
+    if(!active||restoring)return;
+    arm();
+    trail.push({page,workshop:page==='Workshop CMMS'?window.workshopUI?.snapshot?.():null});
+  }
+  function restore(previous){
+    restoring=true;
+    try{
+      if(page!==previous.page)go(previous.page);
+      if(previous.workshop&&page==='Workshop CMMS')window.workshopUI.restore(previous.workshop);
+    }finally{restoring=false}
+  }
+  const opened=[];
+  document.addEventListener('beforetoggle',e=>{
+    if(e.target.tagName!=='DIALOG')return;
+    const i=opened.indexOf(e.target);
+    if(i>=0)opened.splice(i,1);
+    if(e.newState==='open')opened.push(e.target);
+  },true);
+  function dismiss(){
+    const modal=opened.filter(d=>d.open).at(-1)||Array.from(document.querySelectorAll('dialog[open]')).at(-1);
+    if(modal){
+      if(modal.requestClose)modal.requestClose();
+      else if(modal.dispatchEvent(new Event('cancel',{cancelable:true})))modal.close();
+      return true;
+    }
+    if(document.body.classList.contains('draweropen')){closeMobileNavigation();return true}
+    return false;
+  }
+  window.addEventListener('popstate',event=>{
+    if(!active||!armed||event.state?.[marker])return;
+    armed=false;
+    if(dismiss()){arm();return}
+    if(trail.length){
+      arm();
+      restore(trail.pop());
+      return;
+    }
+    if(document.body.dataset.role==='admin'&&!choosingWorkspace){
+      arm();
+      window.workshopUI?.clear();
+      showWorkspaceChoice();
+      return;
+    }
+    const ar=document.documentElement.lang==='ar';
+    if(!window.confirm(ar?'هل تريد إغلاق التطبيق؟':'Do you want to close the app?')){
+      arm();
+      return;
+    }
+    // Back has already returned to the original entry. Allow leaving it.
+    if(history.length>2)history.back();
+    else{
+      window.close();
+      setTimeout(()=>{if(!armed)toast(ar?'اضغط رجوع مرة أخرى للخروج':'Press Back again to exit')},350);
+    }
+  });
+  document.addEventListener('pointerdown',arm,true);
+  document.addEventListener('keydown',arm,true);
+  return {start,reset,remember};
+})();

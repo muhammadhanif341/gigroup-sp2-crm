@@ -79,6 +79,7 @@ const offlineIssues=(()=>{
     const view=await snapshot();
     if(!view)return false;
     const {saved,entries}=view;
+    if(!offlineDesk)window.mobileBack?.start();
     offlineDesk=true;crmReady=false;crmUser={id:saved.owner,name:saved.name,role:'storekeeper'};
     db={items:saved.items,tx:[],departments:saved.departments};
     syncCompanyDepartments();page='Stock Out';

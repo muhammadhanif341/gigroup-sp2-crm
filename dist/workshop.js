@@ -70,6 +70,7 @@ window.workshopUI=(()=>{
       closeMobileNavigation();
       if(view==='crm'){window.selectWorkspace('CRM');return}
       if(!Object.hasOwn(names,view))return;
+      if(tab!==view)window.mobileBack?.remember();
       tab=view;month=stateFilter=search='';draw();
     };
     $('headerpage').textContent='CMMS · '+names[tab];
@@ -274,6 +275,7 @@ window.workshopUI=(()=>{
     const {act,id}=b.dataset;
     if(act==='load')return load();
     if(act==='add')return edit(id);
+    if(act==='cost'||act==='car'||act==='tab')window.mobileBack?.remember();
     if(act==='cost'){vehicle=id;tab='invoice';search=stateFilter='';draw();return}
     if(act==='edit')return edit(byId.get(id).kind,byId.get(id));
     search=stateFilter='';
@@ -287,5 +289,11 @@ window.workshopUI=(()=>{
     draw();
   };
   new MutationObserver(()=>{if(allowed())draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  return {load,clear,navigate};
+  function snapshot(){return {tab,vehicle,month,search,stateFilter}}
+  function restore(saved){
+    if(!allowed())return;
+    ({tab,vehicle,month,search,stateFilter}=saved);
+    if(records.length)draw();else navigate();
+  }
+  return {load,clear,navigate,snapshot,restore};
 })();
