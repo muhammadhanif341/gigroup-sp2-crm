@@ -34,7 +34,6 @@ function Issues({group,rows,ar}){
   const all=['',t('All','الكل')];
   const number=new Intl.NumberFormat(ar?'ar-EG':'en',{minimumFractionDigits:2,maximumFractionDigits:2});
   const price=new Intl.NumberFormat(ar?'ar-EG':'en',{minimumFractionDigits:2,maximumFractionDigits:6});
-  const money=t('SAR','ر.س');
   const headings=['#',t('Date','التاريخ'),t('Item code','رمز الصنف'),t('Description','الوصف'),t('Quantity','الكمية'),t('Unit cost','تكلفة الوحدة'),t('Value','القيمة'),t('Issues per item','عدد مرات الصرف'),t('Machine / line','الماكينة / الخط'),t('Receiver','المستلم'),t('Applicant','مقدم الطلب'),t('Status','الحالة'),t('Notes','ملاحظات')];
   return h('div',{dir:ar?'rtl':'ltr'},[
     h('div',{class:'di-head'},h('h2',{id:'dept-issues-title'},t('Stock Out','صرف المخزون')+' · '+group.name),h('button',{onClick:closeIssues},t('Close','إغلاق'))),
@@ -49,7 +48,7 @@ function Issues({group,rows,ar}){
       selector('category',t('Machine category','فئة الماكينة'),[all,...choices.categories]),
       h('button',{onClick:()=>{set({});jump(0)}},t('Reset','إعادة ضبط'))
     ]),
-    h('p',{'aria-live':'polite'},filtered.length+t(' issues · ',' حركة · ')+counts.size+t(' items · ',' صنف · ')+money+' '+number.format(total)+(missing?t(' · Missing prices excluded from total: ',' · حركات دون سعر مستبعدة من الإجمالي: ')+missing:'')),
+    issueSummary({filtered,counts,total,missing},ar),
     filtered.length?h('div',{class:'di-grid',key:JSON.stringify([filters,pageIndex])},h('table',{},[
       h('thead',{},h('tr',{},headings.map(label=>h('th',{scope:'col'},label)))),
       h('tbody',{},filtered.slice(start,start+size).map((r,i)=>h('tr',{key:r.id},[
@@ -62,5 +61,22 @@ function Issues({group,rows,ar}){
       (start+1)+'–'+Math.min(start+size,filtered.length)+' / '+filtered.length,
       h('button',{disabled:start+size>=filtered.length,onClick:()=>jump(pageIndex+1)},t('Next','التالي'))
     ]):null
+  ]);
+}
+
+export function issueSummary({filtered,counts,total,missing},ar){
+  const t=(en,arabic)=>ar?arabic:en;
+  const amount=total.toLocaleString(ar?'ar-EG':'en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return h('div',{class:'di-summary',role:'status','aria-atomic':'true'},[
+    h('div',{class:'di-total'},[
+      h('span',{},t('Total Value','القيمة الإجمالية')),
+      h('strong',{},t('SAR','ر.س')+' ',h('bdi',{dir:'ltr'},amount)),
+      h('small',{},t('All matching pages','جميع الصفحات المطابقة'))
+    ]),
+    h('div',{class:'di-counts'},[
+      h('span',{},t('Issues','حركات الصرف'),h('b',{},filtered.length)),
+      h('span',{},t('Items','الأصناف'),h('b',{},counts.size))
+    ]),
+    missing?h('div',{class:'di-excluded'},t('Excluded from total due to missing prices','حركات مستبعدة لعدم توفر السعر')+' · '+missing):null
   ]);
 }

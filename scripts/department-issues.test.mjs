@@ -28,3 +28,17 @@ test('year, month, machine, category and search combine before ranking',()=>{
   assert.equal(filterIssues(rows,{month:'12'}).filtered.length,2);
   assert.equal(filterIssues(rows,{machine:'Press 2',year:'2025'}).filtered.length,0);
 });
+
+test('Total Value displays all matching pages, with missing prices counted separately',async()=>{
+  const {issueSummary}=await import('../dashboard/department-issues.js');
+  const text=v=>Array.isArray(v)?v.map(text).join(' '):v?.props?text(v.props.children):String(v??'');
+  const data=issueRows([...Array(100).fill(base),{...base,qty:2,issueUnitCost:400.25},
+    {...base,issueUnitCost:null},{...base,production_line:'Other',issueUnitCost:7}],[]);
+  const view=filterIssues(data,{machine:'Press 1'});
+  assert.equal(view.filtered.length,102);
+  assert.equal(view.total,1400.5);
+  assert.match(text(issueSummary(view,false)),/Total Value.*SAR\s+1,400.50.*missing prices · 1/);
+  assert.match(text(issueSummary(view,true)),/القيمة الإجمالية.*١٬٤٠٠٫٥٠/);
+  assert.equal(filterIssues(data).total,1421.5);
+  assert.match(text(issueSummary(filterIssues(data,{year:'2000'}),false)),/SAR\s+0.00/);
+});
