@@ -84,7 +84,8 @@ window.workshopUI=(()=>{
   }
   const button=(act,text,arg='',cls='')=>`<button type="button" data-act="${act}" data-id="${esc(arg)}" class="${cls}">${esc(text)}</button>`;
   const options=(arr,value)=>arr.map(([key,label])=>`<option value="${esc(key)}" ${key===value?'selected':''}>${esc(label)}</option>`).join('');
-  const fleet=()=>vehicles.map(v=>[v.id,v.plate+' · '+v.model]);
+  const vehicleDetails=v=>[[v.make,v.model,v.year].filter(Boolean).join(' '),v.color].filter(Boolean).join(' · ');
+  const fleet=()=>vehicles.map(v=>[v.id,v.plate+' · '+vehicleDetails(v)]);
   const selected=r=>!vehicle||(r.kind==='vehicle'?r.id:r.vehicle)===vehicle;
   const inMonth=r=>!month||r.date?.startsWith(month);
   const odometer=km=>Number.isFinite(km)?km+' km':'—';
@@ -163,7 +164,7 @@ window.workshopUI=(()=>{
     const cards=rows.map((r,i)=>{
       const car=byId.get(r.vehicle);
       return `<article class="ws-ticket" data-stage="${states.queue.indexOf(r.status)}">
-        <div class="ws-ticket-head"><span>#${i+1}</span>${button('car',car.plate,car.id,'ws-plate')}<strong>${esc(car.model)}</strong>
+        <div class="ws-ticket-head"><span>#${i+1}</span>${button('car',car.plate,car.id,'ws-plate')}<strong>${esc(vehicleDetails(car))}</strong>
         <span class="ws-tag ${r.priority==='Urgent'?'late':r.priority==='High'?'soon':''}">${statusText(r.priority)}</span>
         <span class="ws-tag ws-stage">${statusText(r.status)}</span></div>
         <p>${esc(r.title)}</p>
@@ -220,7 +221,7 @@ window.workshopUI=(()=>{
     const name=vehicle?byId.get(vehicle):null;
     root.innerHTML=`<div class="ws-top"><select id="ws-car" aria-label="${names.vehicle}">${options([['',t('All vehicles','كل المركبات')],...fleet()],vehicle)}</select>
       ${button('load',t('Refresh','تحديث'))}${button('add',t('+ Add vehicle','+ إضافة مركبة'),'vehicle','primary')}</div>
-      ${name?`<div class="ws-profile"><strong>${esc(name.plate)} · ${esc(name.model)}</strong><span>${odometer(name.km)} · ${esc(person(name,'driver')||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
+      ${name?`<div class="ws-profile"><strong>${esc(name.plate)} · ${esc(vehicleDetails(name))}</strong><span>${odometer(name.km)} · ${esc(person(name,'driver')||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
       <div class="ws-metrics">${cards.map(([key,title,n])=>`<button data-act="tab" data-id="${key}"><span>${title}</span><strong>${n}</strong></button>`).join('')}</div>
       ${tab==='dashboard'?dashboard(due,open):tab==='reports'?reports(invoices):`<section class="panel">
       <div class="ws-top"><input id="ws-search" type="search" placeholder="${t('Search this list…','بحث في القائمة…')}" value="${esc(search)}">
@@ -240,9 +241,9 @@ window.workshopUI=(()=>{
       let rows=tab==='due'?due:tab==='vehicle'?vehicles.filter(selected):records.filter(r=>(tab==='history'?r.kind!=='vehicle':r.kind===tab)&&selected(r)&&inMonth(r)).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
       if(tab==='queue'&&!stateFilter)rows=rows.filter(inQueue);
       if(stateFilter&&stateFilter!=='all')rows=rows.filter(r=>stateFilter==='open'?['Scheduled','In progress'].includes(r.status):r.status===stateFilter);
-      rows=rows.filter(r=>!q||plateSearch(byId.get(r.vehicle)||r,q)||[r.plate,r.model,r.vin,person(r,'driver',true),person(r,'driver',false),r.title,r.vendor,r.invoice,r.reference,r.notes,person(r,'technician',true),person(r,'technician',false),r.priority,r.priority&&statusText(r.priority),byId.get(r.vehicle)?.model,statusText(r.status),byId.get(r.vehicle)?.plate].join(' ').toLowerCase().includes(q));
+      rows=rows.filter(r=>!q||plateSearch(byId.get(r.vehicle)||r,q)||[r.plate,vehicleDetails(byId.get(r.vehicle)||r),r.vin,person(r,'driver',true),person(r,'driver',false),r.title,r.vendor,r.invoice,r.reference,r.notes,person(r,'technician',true),person(r,'technician',false),r.priority,r.priority&&statusText(r.priority),statusText(r.status),byId.get(r.vehicle)?.plate].join(' ').toLowerCase().includes(q));
       if(tab==='queue'){$('ws-list').innerHTML=queueList(rows);return}
-      const cols=tab==='vehicle'?[t('Plate / model','اللوحة والموديل'),t('Driver / VIN','السائق ورقم الهيكل'),t('Odometer','العداد'),t('Status','الحالة'),t('Invoiced','الفواتير')]:
+      const cols=tab==='vehicle'?[t('Plate / vehicle details','اللوحة وبيانات المركبة'),t('Driver / VIN','السائق ورقم الهيكل'),t('Odometer','العداد'),t('Status','الحالة'),t('Invoiced','الفواتير')]:
         [t('Vehicle','المركبة'),names[tab],tab==='document'?t('Expiry','الانتهاء'):t('Date / time','التاريخ والوقت'),t('Status','الحالة'),tab==='invoice'?t('Total','الإجمالي'):t('Details','التفاصيل')];
       const lines=rows.map(r=>{
         const car=byId.get(r.vehicle)||r;
@@ -254,7 +255,7 @@ window.workshopUI=(()=>{
         }else if(r.kind==='document'&&r.status==='Valid'&&r.date<day){state=t('Expired','منتهي');tone='late'}
         const badge=`<span class="ws-tag ${tone}">${esc(state)}</span>`;
         const detail=r.kind==='invoice'?money(r.total)+(r.work&&byId.has(r.work)?' · '+esc(byId.get(r.work).title):''):esc([r.reference,person(r,'driver'),person(r,'technician'),r.next&&tab!=='due'?t('Next ','التالي ')+r.next:'',r.nextKm?r.nextKm+' km':'',r.notes].filter(Boolean).join(' · ')||'—');
-        const cells=tab==='vehicle'?[link+' '+esc(r.model)+(r.plateCategory?'<br><small>'+esc(categories()[r.plateCategory])+'</small>':''),esc([person(r,'driver'),r.vin].filter(Boolean).join(' · ')||'—'),odometer(r.km),badge,money((costs.get(r.id)||0)/100)]:
+        const cells=tab==='vehicle'?[link+' '+esc(vehicleDetails(r))+(r.plateCategory?'<br><small>'+esc(categories()[r.plateCategory])+'</small>':''),esc([person(r,'driver'),r.vin].filter(Boolean).join(' · ')||'—'),odometer(r.km),badge,money((costs.get(r.id)||0)/100)]:
           [link,esc((['due','history'].includes(tab)?names[r.kind]+' · ':'')+(r.title||r.vendor+' · '+r.invoice)),esc((tab==='due'?r.due||'—':r.date)+(r.time&&(!r.due||r.due===r.date)?' '+r.time:'')),badge,detail];
         return `<tr>${cells.map(v=>'<td>'+v+'</td>').join('')}<td>${button('edit',t('Edit','تعديل'),r.id)} ${r.ext?`<a href="/api/crm?action=workshop&amp;file=${r.id}" download>${t('File','ملف')} ↓</a>`:''}</td></tr>`;
       });
@@ -327,7 +328,13 @@ window.workshopUI=(()=>{
     const select=(key,title,arr,v)=>`<label>${title}<select name="${key}">${options(arr,v)}</select></label>`;
     const input=[];
     if(kind==='vehicle'){
-      input.push(field('model',t('Make / model / year','الماركة والموديل والسنة'),'text',true),field('vin',t('VIN / chassis','رقم الهيكل')),nameFields('driver',t('Driver','السائق'),r),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',false,'','min="0"'));
+      if(r.id&&!r.make)input.push(`<small style="grid-column:1/-1">${t('Previous make / model / year','الماركة والموديل والسنة سابقاً')} · ${esc(r.model)}</small>`);
+      input.push(
+        field('make',t('Vehicle Make','ماركة المركبة'),'text',true,'','maxlength="150" placeholder="Toyota"'),
+        field('model',t('Vehicle Model','طراز المركبة'),'text',true,'','maxlength="150" placeholder="Hilux"'),
+        field('color',t('Color','اللون'),'text',true,'','maxlength="80"'),
+        field('year',t('Model year','سنة الصنع'),'text',false,'','inputmode="numeric" maxlength="4" placeholder="2026"'),
+        field('vin',t('VIN / chassis','رقم الهيكل')),nameFields('driver',t('Driver','السائق'),r),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',false,'','min="0"'));
     }else if(kind==='queue'){
       const available=fleet().filter(([id])=>r.id?id===r.vehicle:!records.some(j=>inQueue(j)&&j.vehicle===id));
       if(!available.length){toast(t('All vehicles are already in the queue.','جميع المركبات في القائمة بالفعل.'));return}
@@ -377,7 +384,11 @@ window.workshopUI=(()=>{
       save.disabled=cancel.disabled=true;
       try{
         const data=Object.fromEntries(new FormData(form));
-        if(readPlate)data.plate=readPlate();
+        if(readPlate){
+          data.plate=readPlate();
+          data.year=digits(data.year.trim());
+          if(data.year&&!/^[0-9]{4}$/.test(data.year))throw Error(t('Enter a four-digit model year.','أدخل سنة الصنع من أربعة أرقام.'));
+        }
         if(r.vehicle)data.vehicle=r.vehicle;
         const attachment=form.querySelector('[type=file]').files[0];
         let file;

@@ -4,7 +4,7 @@ import {workshopRecord,workshop,attachment} from '../lib/workshop.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const vehicle={plate:'ABC 100',model:'Test 2020',status:'Active',km:'12000'};
+const vehicle={plate:'ABC 100',make:'Toyota',model:'Hilux',color:'White',year:'2020',status:'Active',km:'12000'};
 const invoice={vehicle:'v',date:'2026-12-01',vendor:'Example',invoice:'123',parts:'11.99',labor:'10.1',tax:'3.31',other:'0',status:'Paid'};
 test('workshop protects records and attachment downloads before DB access',async()=>{
   for(const role of ['viewer','manager','storekeeper','applicant','purchaser'])
@@ -222,4 +222,20 @@ test('CMMS names switch scripts, support bilingual search and retain preferred s
     const record=workshopRecord(kind,{vehicle:'v',title:'Oil',date:'2026-12-31',time:'12:00',status:'Scheduled',technician:'علي',technicianAlt:'Aly'});
     assert.equal(record.technicianAlt,'Aly');
   }
+});
+
+test('vehicle details require make, model and color, with optional year and legacy display',()=>{
+  for(const key of ['make','model','color']){
+    for(const value of [undefined,'  '])assert.throws(()=>workshopRecord('vehicle',{...vehicle,[key]:value}),{status:422});
+  }
+  const saved=workshopRecord('vehicle',{...vehicle,year:'',color:' أبيض '});
+  assert.equal(saved.color,'أبيض');assert.equal(saved.year,'');
+  assert.throws(()=>workshopRecord('vehicle',{...vehicle,year:'2A00'}));
+  const c={window:{},document:{documentElement:{lang:'en'}},MutationObserver:class{observe(){}},$:()=>({}),esc:String};
+  const src=fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate,snapshot,restore};','return {vehicleDetails};');
+  vm.runInNewContext(src,c);
+  const describe=c.window.workshopUI.vehicleDetails;
+  assert.equal(describe(vehicle),'Toyota Hilux 2020 · White');
+  assert.equal(describe({model:'Legacy 2013'}),'Legacy 2013');
+  assert.equal(describe(saved),'Toyota Hilux · أبيض');
 });
