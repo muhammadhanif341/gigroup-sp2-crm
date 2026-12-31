@@ -195,3 +195,31 @@ test('CMMS total wait uses complete days and 30-day months in both languages',()
   c.document.documentElement.lang='ar';
   assert.match(wait(2689*60+12),/3 أشهر و22 يوم/);
 });
+
+test('CMMS names switch scripts, support bilingual search and retain preferred spelling',async()=>{
+  const nodes={},node=k=>nodes[k]??={};
+  const saved=workshopRecord('queue',{vehicle:'v',status:'Waiting',priority:'Urgent',title:'Oil',driver:'ابراهيم موسى',technician:'Ahmed Ali'});
+  const rows=[{id:'v',kind:'vehicle',data:vehicle},{id:'job',kind:'queue',data:{...saved,waitMs:0,changed:Date.now()}}];
+  const c={window:{},document:{body:{dataset:{role:'workshop_engineer'}},documentElement:{lang:'en'}},page:'Workshop CMMS',crmUser:{name:'Mohammed Khalid'},MutationObserver:class{observe(){}},$:node,esc:String,crmRequest:async()=>({rows})};
+  vm.runInNewContext(fs.readFileSync('dist/workshop.js','utf8'),c);
+  const ui=c.window.workshopUI;await ui.load();
+  ui.restore({...ui.snapshot(),tab:'queue'});
+  assert.match(node('ws-list').innerHTML,/Ibrahim Musa.*Ahmed Ali/s);
+  node('ws-search').oninput({target:{value:'أحمد علي'}});
+  assert.match(node('ws-list').innerHTML,/Ibrahim Musa/);
+  c.document.documentElement.lang='ar';await ui.load();
+  assert.match(node('clouduser').textContent,/محمد خالد/);
+  node('ws-search').oninput({target:{value:'Ibrahim Musa'}});
+  assert.match(node('ws-list').innerHTML,/ابراهيم موسى.*أحمد علي/s);
+  rows[1].data=workshopRecord('queue',{...saved,driverAlt:'Ibrahim Moussa',technicianAlt:'احمد علي'});
+  ui.restore({...ui.snapshot(),search:''});await ui.load();
+  assert.match(node('ws-list').innerHTML,/احمد علي/);
+  c.document.documentElement.lang='en';await ui.load();
+  assert.match(node('ws-list').innerHTML,/Ibrahim Moussa.*Ahmed Ali/s);
+  assert.equal(rows[1].data.driver,'ابراهيم موسى');
+  assert.throws(()=>workshopRecord('vehicle',{...vehicle,driver:'Ali',driverAlt:'x'.repeat(151)}));
+  for(const kind of ['inspection','service']){
+    const record=workshopRecord(kind,{vehicle:'v',title:'Oil',date:'2026-12-31',time:'12:00',status:'Scheduled',technician:'علي',technicianAlt:'Aly'});
+    assert.equal(record.technicianAlt,'Aly');
+  }
+});
