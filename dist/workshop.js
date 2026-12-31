@@ -85,7 +85,7 @@ window.workshopUI=(()=>{
   const button=(act,text,arg='',cls='')=>`<button type="button" data-act="${act}" data-id="${esc(arg)}" class="${cls}">${esc(text)}</button>`;
   const options=(arr,value)=>arr.map(([key,label])=>`<option value="${esc(key)}" ${key===value?'selected':''}>${esc(label)}</option>`).join('');
   const vehicleDetails=v=>[[v.make,v.model,v.year].filter(Boolean).join(' '),v.color].filter(Boolean).join(' · ');
-  const fleet=()=>vehicles.map(v=>[v.id,v.plate+' · '+vehicleDetails(v)]);
+  const fleet=()=>vehicles.map(v=>[v.id,[v.plate,vehicleDetails(v)].filter(Boolean).join(' · ')]);
   const selected=r=>!vehicle||(r.kind==='vehicle'?r.id:r.vehicle)===vehicle;
   const inMonth=r=>!month||r.date?.startsWith(month);
   const odometer=km=>Number.isFinite(km)?km+' km':'—';
@@ -221,7 +221,7 @@ window.workshopUI=(()=>{
     const name=vehicle?byId.get(vehicle):null;
     root.innerHTML=`<div class="ws-top"><select id="ws-car" aria-label="${names.vehicle}">${options([['',t('All vehicles','كل المركبات')],...fleet()],vehicle)}</select>
       ${button('load',t('Refresh','تحديث'))}${button('add',t('+ Add vehicle','+ إضافة مركبة'),'vehicle','primary')}</div>
-      ${name?`<div class="ws-profile"><strong>${esc(name.plate)} · ${esc(vehicleDetails(name))}</strong><span>${odometer(name.km)} · ${esc(person(name,'driver')||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
+      ${name?`<div class="ws-profile"><strong>${esc([name.plate,vehicleDetails(name)].filter(Boolean).join(' · '))}</strong><span>${odometer(name.km)} · ${esc(person(name,'driver')||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
       <div class="ws-metrics">${cards.map(([key,title,n])=>`<button data-act="tab" data-id="${key}"><span>${title}</span><strong>${n}</strong></button>`).join('')}</div>
       ${tab==='dashboard'?dashboard(due,open):tab==='reports'?reports(invoices):`<section class="panel">
       <div class="ws-top"><input id="ws-search" type="search" placeholder="${t('Search this list…','بحث في القائمة…')}" value="${esc(search)}">
@@ -328,11 +328,11 @@ window.workshopUI=(()=>{
     const select=(key,title,arr,v)=>`<label>${title}<select name="${key}">${options(arr,v)}</select></label>`;
     const input=[];
     if(kind==='vehicle'){
-      if(r.id&&!r.make)input.push(`<small style="grid-column:1/-1">${t('Previous make / model / year','الماركة والموديل والسنة سابقاً')} · ${esc(r.model)}</small>`);
+      if(r.id&&r.make===undefined&&r.model)input.push(`<small style="grid-column:1/-1">${t('Previous make / model / year','الماركة والموديل والسنة سابقاً')} · ${esc(r.model)}</small>`);
       input.push(
-        field('make',t('Vehicle Make','ماركة المركبة'),'text',true,'','maxlength="150" placeholder="Toyota"'),
-        field('model',t('Vehicle Model','طراز المركبة'),'text',true,'','maxlength="150" placeholder="Hilux"'),
-        field('color',t('Color','اللون'),'text',true,'','maxlength="80"'),
+        field('make',t('Vehicle Make','ماركة المركبة'),'text',false,'','maxlength="150" placeholder="Toyota"'),
+        field('model',t('Vehicle Model','طراز المركبة'),'text',false,'','maxlength="150" placeholder="Hilux"'),
+        field('color',t('Color','اللون'),'text',false,'','maxlength="80"'),
         field('year',t('Model year','سنة الصنع'),'text',false,'','inputmode="numeric" maxlength="4" placeholder="2026"'),
         field('vin',t('VIN / chassis','رقم الهيكل')),nameFields('driver',t('Driver','السائق'),r),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',false,'','min="0"'));
     }else if(kind==='queue'){

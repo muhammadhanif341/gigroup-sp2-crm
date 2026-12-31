@@ -224,9 +224,9 @@ test('CMMS names switch scripts, support bilingual search and retain preferred s
   }
 });
 
-test('vehicle details require make, model and color, with optional year and legacy display',()=>{
+test('vehicle details allow blank make, model, color and year with legacy display',()=>{
   for(const key of ['make','model','color']){
-    for(const value of [undefined,'  '])assert.throws(()=>workshopRecord('vehicle',{...vehicle,[key]:value}),{status:422});
+    for(const value of [undefined,'  '])assert.equal(workshopRecord('vehicle',{...vehicle,[key]:value})[key],'');
   }
   const saved=workshopRecord('vehicle',{...vehicle,year:'',color:' أبيض '});
   assert.equal(saved.color,'أبيض');assert.equal(saved.year,'');
@@ -235,6 +235,7 @@ test('vehicle details require make, model and color, with optional year and lega
   const src=fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate,snapshot,restore};','return {vehicleDetails};');
   vm.runInNewContext(src,c);
   const describe=c.window.workshopUI.vehicleDetails;
+  assert.equal(describe(workshopRecord('vehicle',{plate:'2016 HKS',plateCategory:'private',status:'Active'})),'');
   assert.equal(describe(vehicle),'Toyota Hilux 2020 · White');
   assert.equal(describe({model:'Legacy 2013'}),'Legacy 2013');
   assert.equal(describe(saved),'Toyota Hilux · أبيض');
