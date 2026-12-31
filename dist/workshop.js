@@ -268,7 +268,8 @@ window.workshopUI=(()=>{
       const available=fleet().filter(([id])=>r.id?id===r.vehicle:!records.some(j=>inQueue(j)&&j.vehicle===id));
       if(!available.length){toast(t('All vehicles are already in the queue.','جميع المركبات في القائمة بالفعل.'));return}
       const car=available.some(([id])=>id===initial)?initial:available[0][0];
-      input.push(select('vehicle',labels().vehicle,available,car),
+      input.push(field('date',t('Arrival date','تاريخ الوصول'),'date',true,today()),
+        select('vehicle',labels().vehicle,available,car),
         field('driver',t('Driver','السائق'),'text',false,byId.get(car)?.driver||''),
         field('title',t('Complaint','الشكوى'),'text',true,'','maxlength="500"'),
         priorityField(r.priority),

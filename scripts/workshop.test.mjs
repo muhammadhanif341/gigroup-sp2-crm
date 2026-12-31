@@ -137,7 +137,14 @@ test('queue check-in locks the vehicle, rejects duplicates and accumulates only 
   now+=600000;await save(id,'Waiting for parts');
   now+=180000;await save(id,'Completed');
   now+=60000;await save(id,'Delivered');assert.equal(stored.waitMs,300000);
-  for(const invalid of [{title:''},{priority:'Bad'},{status:'Paid'}])assert.throws(()=>workshopRecord('queue',{...data,...invalid}));
+  data.date='2026-12-29';
+  const second=await save(null,'Waiting');
+  assert.equal(stored.date,data.date);assert.equal(stored.arrived,now-2*86400000);
+  data.date='2026-12-30';await save(second.id,'Waiting');
+  assert.equal(stored.changed,now-86400000);assert.equal(stored.time,'00:31');
+  delete data.date;await save(second.id,'In progress');
+  assert.equal(stored.date,'2026-12-30');assert.equal(stored.waitMs,86400000);
+  for(const invalid of [{date:'2026-02-30'},{date:''},{title:''},{priority:'Bad'},{status:'Paid'}])assert.throws(()=>workshopRecord('queue',{...data,...invalid}));
 });
 
 test('engineer queue orders active vehicles and keeps delivered records in history',async()=>{
