@@ -8,62 +8,57 @@ window.addEventListener('online',updatePWAConnection);window.addEventListener('o
 async function installGIGROUPApp(){if(pwaIsInstalled())return;if(gigroupInstallPrompt){const prompt=gigroupInstallPrompt;gigroupInstallPrompt=null;try{await prompt.prompt();await prompt.userChoice}catch{showPWAInstallSteps()}return}showPWAInstallSteps()}
 function showPWAInstallSteps(){const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);document.getElementById('installappsteps').innerHTML=ios?'<p>On iPhone / iPad:</p><ol><li>Open this CRM in Safari.</li><li>Tap the <strong>Share</strong> button.</li><li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li></ol>':'<p>On Android:</p><ol><li>Open this CRM in Chrome and sign in if asked.</li><li>Tap the browser menu <strong>⋮</strong>.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li></ol><p>On a computer, look for the install option in the browser address bar or menu.</p>';document.getElementById('installappdialog').showModal()}
 window.addEventListener('load',()=>{updatePWAInstallUI();updatePWAConnection();if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(()=>{ /* Browser-menu installation remains available; no false offline claim. */ })});
-// Use platform close requests for installed Android apps. Keep the actual
-// screens in memory so history never contains employee or vehicle data.
+
+// Only numeric positions go in browser history. Keep screen data in this login.
 window.mobileBack=(()=>{
-  const trail=[],opened=[];
+  const screens=[],opened=[];
   const marker='gigroupBack';
-  let active=false,restoring=false,watcher=null,armed=false,resumable=false;
-  function watch(){
-    if(!active||watcher||!window.CloseWatcher)return;
-    try{
-      const instance=new window.CloseWatcher();
-      watcher=instance;
-      instance.addEventListener('close',()=>{
-        if(watcher!==instance)return;
-        watcher=null;
-        // A modal has its own platform close handler and may share a group.
-        if(document.querySelectorAll('dialog[open]').length){setTimeout(watch,0);return}
-        handleBack(false);
-      });
-    }catch{watcher=null}
-  }
-  function guard(){
-    if(!active||armed)return;
-    try{
-      if(!history.state?.[marker])history.pushState({...history.state,[marker]:true},'');
-      armed=true;
-    }catch{ /* The platform close handler can operate without history. */ }
-  }
-  function arm(){
-    watch();
-    guard();
+  let active=false,restoring=false,watcher=null,resumable=false;
+  let index=0,session='',offset=0,platform=false;
+  const state=position=>({...history.state,[marker]:{session,position,depth:offset+position+1}});
+  function capture(){
+    if(choosingWorkspace)return {choice:true};
+    return {page,workshop:page==='Workshop CMMS'?window.workshopUI?.snapshot?.():null};
   }
   function reset(){
     watcher?.destroy();
     watcher=null;
-    active=armed=resumable=false;
-    trail.length=0;
-    opened.length=0;
+    active=resumable=false;
+    screens.length=opened.length=index=0;
   }
   function start(){
     reset();
-    active=!!window.matchMedia?.('(pointer: coarse), (max-width: 900px), (display-mode: standalone)').matches||pwaIsInstalled();
+    active=true;
+    platform=pwaIsInstalled()||!!window.matchMedia?.('(pointer: coarse)').matches;
+    session=Date.now()+'-'+Math.random();
+    // A reload or a new login can be above old same-document entries. Never
+    // restore their screen data, even if another employee used this tab.
+    const old=history.state?.[marker];
+    offset=Number.isSafeInteger(old?.depth)?old.depth:Number(old===true);
+    try{
+      history.replaceState(state(-1),'');
+      history.pushState(state(0),'');
+    }catch{ /* Native close requests still work when history is restricted. */ }
     watch();
-    // A history entry created before the first tap can be skipped by Chrome.
-    // With native handling, wait for the first interaction to add a fallback.
-    if(!watcher||history.state?.[marker]||window.navigator?.userActivation?.hasBeenActive)guard();
   }
   function remember(){
     if(!active||restoring)return;
-    arm();
-    trail.push({page,workshop:page==='Workshop CMMS'?window.workshopUI?.snapshot?.():null});
+    screens[index]=capture();
+    screens.length=index+1;
+    try{history.pushState(state(index+1),'')}catch{return}
+    index++;
   }
-  function restore(previous){
+  function restore(screen){
     restoring=true;
     try{
-      if(page!==previous.page)go(previous.page);
-      if(previous.workshop&&page==='Workshop CMMS')window.workshopUI.restore(previous.workshop);
+      if(screen.choice){
+        window.workshopUI?.clear();
+        showWorkspaceChoice();
+        return;
+      }
+      if(choosingWorkspace)selectWorkspace(screen.page==='Workshop CMMS'?'CMMS':'CRM');
+      if(page!==screen.page)go(screen.page);
+      if(screen.workshop&&page==='Workshop CMMS')window.workshopUI.restore(screen.workshop);
     }finally{restoring=false}
   }
   document.addEventListener('beforetoggle',e=>{
@@ -82,51 +77,62 @@ window.mobileBack=(()=>{
     if(document.body.classList.contains('draweropen')){closeMobileNavigation();return true}
     return false;
   }
-  function handleBack(fromHistory){
-    if(!active)return;
-    if(dismiss()){arm();return}
-    if(trail.length){
-      arm();
-      restore(trail.pop());
-      return;
-    }
-    if(document.body.dataset.role==='admin'&&!choosingWorkspace){
-      arm();
-      window.workshopUI?.clear();
-      showWorkspaceChoice();
-      return;
-    }
+  function exit(fromBase){
     const ar=document.documentElement.lang==='ar';
     if(!window.confirm(ar?'هل تريد إغلاق التطبيق؟':'Do you want to close the app?')){
-      arm();
+      if(fromBase)history.go(1);
       return;
     }
-    const extra=!fromHistory&&armed;
-    const prior=history.length>(armed||fromHistory?2:1);
+    const depth=offset+(fromBase?0:1);
     reset();
     resumable=true;
-    if(prior){
-      if(extra)history.go(-2);else history.back();
-    }else{
-      if(extra)history.back();
-      window.close();
-      setTimeout(()=>{if(!active)toast(ar?'اضغط رجوع مرة أخرى للخروج':'Press Back again to exit')},350);
-    }
+    // history.length also counts Forward entries. Never assume they are
+    // previous pages. Skip only this app's entries on confirmed exit.
+    if(depth)history.go(-depth-1);
+    else history.back();
+    if(platform||history.length<=depth+1)window.close();
+    setTimeout(()=>{
+      if(!resumable)return;
+      if(depth&&history.state?.[marker]?.session===session)history.go(-depth);
+      toast(ar?'يمكنك الآن إغلاق التطبيق أو علامة التبويب':'You can now close this app or tab.');
+    },450);
   }
   window.addEventListener('popstate',event=>{
-    if(!active||!armed||event.state?.[marker])return;
-    armed=false;
-    handleBack(true);
+    const target=event.state?.[marker];
+    if(!active||target?.session!==session)return;
+    const next=target.position;
+    if(next===index)return;
+    if(dismiss()){history.go(index-next);return}
+    if(next===-1){exit(true);return}
+    if(!screens[next])return;
+    screens[index]=capture();
+    index=next;
+    restore(screens[index]);
   });
-  document.addEventListener('click',()=>{
-    if(resumable)start();
-    arm();
-  },true);
+  // Android may dispatch a platform close request instead of traversing
+  // history. Use the same history traversal, never a second stack.
+  function watch(){
+    if(!active||!platform||watcher||!window.CloseWatcher)return;
+    try{
+      const instance=new window.CloseWatcher();
+      watcher=instance;
+      instance.addEventListener('close',()=>{
+        if(watcher!==instance)return;
+        watcher=null;
+        if(document.querySelectorAll('dialog[open]').length){setTimeout(watch,0);return}
+        if(!dismiss()){
+          if(index>0)history.back();
+          else exit(false);
+        }
+        watch();
+      });
+    }catch{watcher=null}
+  }
+  document.addEventListener('click',()=>{if(resumable)start()},true);
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&document.body?.classList.contains('draweropen')){
-      event.preventDefault();closeMobileNavigation();return;
+      event.preventDefault();closeMobileNavigation();
     }
-    arm();
   },true);
   window.addEventListener('pageshow',e=>{if(e.persisted&&resumable)start();else watch()});
   return {start,reset,remember};

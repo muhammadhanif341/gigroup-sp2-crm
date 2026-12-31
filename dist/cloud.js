@@ -108,6 +108,7 @@ let choosingWorkspace=false;
 function selectWorkspace(system){
   if(!crmReady||crmUser?.role!=='admin'||!['CRM','CMMS'].includes(system))return;
   const fromChoice=choosingWorkspace;
+  if(fromChoice)window.mobileBack?.remember();
   choosingWorkspace=false;
   if(fromChoice)page=system==='CMMS'?'Workshop CMMS':'Dashboard';
   document.getElementById('cloudgate').innerHTML='';
