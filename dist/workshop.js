@@ -86,7 +86,12 @@ window.workshopUI=(()=>{
   function elapsed(r,now=Date.now()){
     const running=['Waiting','Waiting for parts'].includes(r.status);
     const mins=Math.floor((r.waitMs+(running?Math.max(0,now-r.changed):0))/60000);
-    return Math.floor(mins/60)+t('h ',' س ')+(mins%60)+t('m',' د');
+    if(mins<1440)return Math.floor(mins/60)+t('h ',' س ')+(mins%60)+t('m',' د');
+    // Wait can span several separate intervals. Use a consistent 30-day month.
+    const days=Math.floor(mins/1440),months=Math.floor(days/30);
+    const unit=(n,key)=>new Intl.NumberFormat(t('en','ar-SA-u-nu-latn'),{style:'unit',unit:key,unitDisplay:'long'}).format(n);
+    return [months&&unit(months,'month'),days%30&&unit(days%30,'day')].filter(Boolean).join(t(' ',' و'));
+
   }
   window.setInterval?.(()=>{
     if(!allowed()||document.hidden||tab!=='queue')return;

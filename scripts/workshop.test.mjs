@@ -181,3 +181,17 @@ test('Arabic queue offers exactly three new priorities and keeps existing values
     assert.match(html,new RegExp('<option (?=[^>]*selected)[^>]*value="'+priority+'"'));
   }
 });
+
+test('CMMS total wait uses complete days and 30-day months in both languages',()=>{
+  const c={window:{},document:{documentElement:{lang:'en'}},MutationObserver:class{observe(){}},$:()=>({}),esc:String};
+  const src=fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate,snapshot,restore};','return {elapsed};');
+  vm.runInNewContext(src,c);
+  const wait=(mins,status='Completed')=>c.window.workshopUI.elapsed({status,waitMs:mins*60000,changed:0},60000);
+  assert.equal(wait(1439),'23h 59m');
+  assert.equal(wait(1439,'Waiting'),'1 day');
+  assert.equal(wait(30*1440-1,'Waiting for parts'),'1 month');
+  assert.equal(wait(31*1440),'1 month 1 day');
+  assert.equal(wait(2689*60+12),'3 months 22 days');
+  c.document.documentElement.lang='ar';
+  assert.match(wait(2689*60+12),/3 أشهر و22 يوم/);
+});
