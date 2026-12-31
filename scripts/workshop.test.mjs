@@ -240,3 +240,19 @@ test('vehicle details allow blank make, model, color and year with legacy displa
   assert.equal(describe({model:'Legacy 2013'}),'Legacy 2013');
   assert.equal(describe(saved),'Toyota Hilux · أبيض');
 });
+
+test('compact KSA plates retain physical letter order, categories and button actions',()=>{
+  const c={window:{},document:{documentElement:{lang:'en'}},MutationObserver:class{observe(){}},$:()=>({}),esc:String};
+  const src=fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate,snapshot,restore};','return {plateButton};');
+  vm.runInNewContext(src,c);
+  const render=c.window.workshopUI.plateButton;
+  for(const lang of ['en','ar']){
+    c.document.documentElement.lang=lang;
+    const html=render({id:'v',plate:'6198 EJR',plateCategory:'private'});
+    assert.match(html,/data-act="car" data-id="v"/);
+    assert.deepEqual([...html.matchAll(/<text [^>]*>([^<]+)</g)].map(m=>m[1]),['٦١٩٨','ع','ح','ر','6198','E','J','R','السعودية','K','S','A']);
+    assert.match(render({id:'v',plate:'EJR ٠٠١٢',plateCategory:'commercial'},'cost'),/data-act="cost".*#3084ff.*>0012</s);
+    assert.match(render({id:'v',plate:'9 HKS',plateCategory:'public'}),/#ffca0a/);
+    assert.doesNotMatch(render({id:'v',plate:'legacy'}),/<svg/);
+  }
+});

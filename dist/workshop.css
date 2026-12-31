@@ -100,3 +100,8 @@ body[data-workspace="cmms"] #labels-resume,.crmblocked #labels-resume{display:no
   #workshop .ws-ticket-info{grid-template-columns:repeat(2,minmax(0,1fr))}
   #workshop .ws-ticket-info button{grid-column:1/-1}
 }
+
+#workshop button.ws-mini-plate{display:inline-block;vertical-align:middle;width:148px;min-width:0;flex:none;padding:0;margin:3px 0;background:#fff;border:1px solid #12151a;border-radius:7px;overflow:hidden;line-height:0;box-shadow:0 2px 5px #0003}
+#workshop button.ws-mini-plate svg{display:block;width:100%;height:auto;direction:ltr;letter-spacing:normal;pointer-events:none}
+#workshop button.ws-mini-plate:is(:hover,:focus-visible){outline:2px solid #5295ed;outline-offset:2px}
+@media(max-width:600px){#workshop button.ws-mini-plate{width:128px}}

@@ -164,7 +164,7 @@ window.workshopUI=(()=>{
     const cards=rows.map((r,i)=>{
       const car=byId.get(r.vehicle);
       return `<article class="ws-ticket" data-stage="${states.queue.indexOf(r.status)}">
-        <div class="ws-ticket-head"><span>#${i+1}</span>${button('car',car.plate,car.id,'ws-plate')}<strong>${esc(vehicleDetails(car))}</strong>
+        <div class="ws-ticket-head"><span>#${i+1}</span>${plateButton(car)}<strong>${esc(vehicleDetails(car))}</strong>
         <span class="ws-tag ${r.priority==='Urgent'?'late':r.priority==='High'?'soon':''}">${statusText(r.priority)}</span>
         <span class="ws-tag ws-stage">${statusText(r.status)}</span></div>
         <p>${esc(r.title)}</p>
@@ -203,7 +203,7 @@ window.workshopUI=(()=>{
     return `<section class="panel"><div class="ws-top"><label>${t('Invoice month','شهر الفاتورة')} <input type="month" id="ws-period" value="${month}"></label>
       ${button('reset',t('Reset filters','مسح الفلاتر'))}</div>
       <div class="ws-scroll"><table><thead><tr>${columns.map(n=>'<th>'+n+'</th>').join('')}</tr></thead><tbody>
-        ${[...groups].sort((a,b)=>b[1].total-a[1].total).map(([id,g])=>`<tr><td>${button('cost',byId.get(id)?.plate||'—',id,'ws-plate')}</td><td>${g.count}</td>${['parts','labor','other','tax','total','unpaid'].map(k=>'<td>'+money(g[k]/100)+'</td>').join('')}</tr>`).join('')}
+        ${[...groups].sort((a,b)=>b[1].total-a[1].total).map(([id,g])=>`<tr><td>${plateButton(byId.get(id),'cost')}</td><td>${g.count}</td>${['parts','labor','other','tax','total','unpaid'].map(k=>'<td>'+money(g[k]/100)+'</td>').join('')}</tr>`).join('')}
       </tbody></table></div>${groups.size?'':t('No matching invoices.','لا توجد فواتير مطابقة.')}</section>`;
   }
   function draw(){
@@ -247,7 +247,7 @@ window.workshopUI=(()=>{
         [t('Vehicle','المركبة'),names[tab],tab==='document'?t('Expiry','الانتهاء'):t('Date / time','التاريخ والوقت'),t('Status','الحالة'),tab==='invoice'?t('Total','الإجمالي'):t('Details','التفاصيل')];
       const lines=rows.map(r=>{
         const car=byId.get(r.vehicle)||r;
-        const link=button('car',car.plate,car.id,'ws-plate');
+        const link=plateButton(car);
         let state=statusText(r.status),tone='';
         if(tab==='due'){
           tone=r.days<0||r.kmDue||r.status==='Failed'?'late':'soon';
@@ -275,6 +275,30 @@ window.workshopUI=(()=>{
     const ar=[...l].map(k=>letters[k]).join('');
     return !!query&&[l,ar,[...ar].reverse().join('')].some(s=>(n+s).includes(query)||(s+n).includes(query));
   }
+  const plateEmblem='<path d="M20 21V7M7 12Q12 2 20 9Q28 2 33 12M9 6Q14 1 20 8Q26 1 31 6M12 15Q15 8 20 9Q25 8 28 15M20 9V1M3 18Q12 18 31 32M37 18Q28 18 9 32M25 31L30 25M15 31L10 25"/>';
+  function plateButton(car,act='car'){
+    if(!car)return '—';
+    const normalized=digits(car.plate).trim().toUpperCase().replace(/[\s-]/g,'');
+    const match=normalized.replace(/^([A-Z]{3})(\d{1,4})$/,'$2$1').match(/^(\d{1,4})([A-Z]{3})$/);
+    if(!match||![...match[2]].every(k=>letters[k]))return button(act,car.plate,car.id,'ws-plate');
+    const [,num,code]=match;
+    const strip=car.plateCategory==='commercial'?'#3084ff':car.plateCategory==='public'?'#ffca0a':'#fff';
+    const label=act==='cost'?t('Invoices','الفواتير'):t('Vehicle history','سجل المركبة');
+    // Separate text positions keep both alphabets in physical plate order in RTL.
+    const line=(y,ar)=>[...code].map((k,i)=>`<text x="${198+39*i}" y="${y}">${ar?letters[k]:k}</text>`).join('');
+    return `<button type="button" class="ws-mini-plate" data-act="${act}" data-id="${esc(car.id)}" aria-label="${label} · ${esc(car.plate)}" title="${label} · ${esc(car.plate)}">
+      <svg viewBox="0 0 380 164" dir="ltr" direction="ltr" aria-hidden="true" focusable="false" font-family="Arial, sans-serif" font-weight="700" text-anchor="middle" fill="#101623">
+        <rect width="380" height="164" fill="#fff"/>
+        <rect x="316" width="64" height="164" fill="${strip}"/>
+        <path d="M156 0V164M316 0V164M0 82H316" stroke="#191919" stroke-width="2"/>
+        <g font-size="45"><text x="78" y="55">${arabicNumber(num)}</text>${line(54,true)}</g>
+        <g font-size="42"><text x="78" y="138">${num}</text>${line(137,false)}</g>
+        <g transform="translate(332 10) scale(.8)" stroke="#111" fill="none" stroke-width="3">${plateEmblem}</g>
+        <text x="348" y="55" font-size="11">السعودية</text>
+        <g font-size="19"><text x="348" y="83">K</text><text x="348" y="101">S</text><text x="348" y="119">A</text></g>
+        <circle cx="348" cy="141" r="9"/>
+      </svg></button>`;
+  }
   function plateEditor(r){
     const legacy=r.id&&!r.plateCategory;
     const [,num='',code='']=digits(r.plate||'').toUpperCase().match(/^(\d{1,4})\s*([A-Z]{3})$/)||[];
@@ -287,7 +311,7 @@ window.workshopUI=(()=>{
           <span class="ws-digits"></span><span class="ws-letters"></span>
           <span class="ws-digits"></span><span class="ws-letters"></span>
           <div class="ws-strip"><svg viewBox="0 0 40 34" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M20 21V7M7 12Q12 2 20 9Q28 2 33 12M9 6Q14 1 20 8Q26 1 31 6M12 15Q15 8 20 9Q25 8 28 15M20 9V1M3 18Q12 18 31 32M37 18Q28 18 9 32M25 31L30 25M15 31L10 25"/></svg>
+            ${plateEmblem}</svg>
             <small>السعودية</small><b>K<br>S<br>A</b><i></i></div>
         </div>
         <div class="ws-plate-entry" dir="ltr">
