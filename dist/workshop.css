@@ -79,3 +79,24 @@ body[data-workspace="cmms"] #labels-resume,.crmblocked #labels-resume{display:no
   #workshop-dialog .ws-trio{gap:4px}
   #workshop-dialog .ws-registration select{font-size:16px;appearance:none;background-image:none}
 }
+
+#workshop .ws-queue-link{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 20px;margin-bottom:16px;background:#24365c;color:white;border:1px solid #57709b;border-radius:12px}
+#workshop .ws-queue-link span{color:#ffe0a6;font-weight:700}
+#workshop .ws-ticket{--stage:#566479;border:1px solid var(--line);border-inline-start:5px solid var(--stage);border-radius:12px;padding:14px 18px;margin:12px 0;overflow-wrap:anywhere}
+#workshop .ws-ticket[data-stage="0"]{--stage:#ffda7f}
+#workshop .ws-ticket[data-stage="1"]{--stage:#2562ba}
+#workshop .ws-ticket[data-stage="2"]{--stage:#ae4a08}
+#workshop .ws-ticket[data-stage="3"]{--stage:#09734b}
+#workshop .ws-ticket .ws-stage{background:var(--stage);color:white;font-weight:600}
+#workshop .ws-ticket[data-stage="0"] .ws-stage{color:#513600}
+#workshop .ws-ticket-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#workshop .ws-ticket-head strong{flex:1 1 160px}
+#workshop .ws-ticket p{font-size:15px;margin:10px 0}
+#workshop .ws-ticket-info{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:12px;align-items:center;grid-template-columns:repeat(4,minmax(0,1fr)) auto}
+#workshop .ws-ticket-info small{display:block;color:var(--muted);margin-bottom:4px}
+#workshop .ws-ticket-info b{font-size:14px;font-variant-numeric:tabular-nums}
+@media(max-width:920px){
+  #workshop .ws-ticket{padding:12px}
+  #workshop .ws-ticket-info{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #workshop .ws-ticket-info button{grid-column:1/-1}
+}

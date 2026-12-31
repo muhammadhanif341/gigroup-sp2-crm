@@ -113,3 +113,48 @@ test('Saudi plate editor supports both languages, category changes and legacy ed
   for(const plate of ['12345 HKS','123 HK','12 HCF','12 HKSZ','HKS'])assert.throws(()=>workshopRecord('vehicle',{...vehicle,plate,plateCategory:'private'}));
   assert.throws(()=>workshopRecord('vehicle',{...vehicle,plate:'1 HKS',plateCategory:'other'}));
 });
+
+test('queue check-in locks the vehicle, rejects duplicates and accumulates only waiting intervals',async t=>{
+  const start=Date.parse('2026-12-30T21:15:00Z');
+  let now=start,stored,duplicate=false;
+  t.mock.method(Date,'now',()=>now);
+  const c={connect:async()=>c,release(){},async query(sql,args){
+    if(sql.startsWith('SELECT')&&sql.includes("kind='vehicle'")){assert.match(sql,/FOR UPDATE/);return {rowCount:1,rows:[{data:{driver:'Test driver'}}]}}
+    if(sql.startsWith('SELECT data'))return {rows:[{data:stored}]};
+    if(sql.startsWith('SELECT id'))return {rowCount:duplicate?1:0};
+    if(sql.startsWith('INSERT INTO crm_workshop'))stored=args[2];
+    if(sql.startsWith('UPDATE crm_workshop'))stored=args[0];
+    return {rowCount:1};
+  }};
+  const data={vehicle:'v',title:'Oil leak',priority:'High',status:'Waiting',waitMs:90000,arrived:1};
+  const save=(id,status)=>workshop(c,{role:'workshop_engineer',id:'e'},'POST',{kind:'queue',id,version:1,data:{...data,status}});
+  const {id}=await save(null,'Waiting');
+  assert.equal(stored.driver,'Test driver');assert.equal(stored.date,'2026-12-31');assert.equal(stored.time,'00:15');
+  assert.equal(stored.arrived,start);assert.equal(stored.waitMs,0);
+  duplicate=true;await assert.rejects(save(null,'Waiting'),{status:409});duplicate=false;
+  now+=60000;await save(id,'Waiting');assert.equal(stored.changed,start);
+  now+=60000;await save(id,'In progress');assert.equal(stored.waitMs,120000);
+  now+=600000;await save(id,'Waiting for parts');
+  now+=180000;await save(id,'Completed');
+  now+=60000;await save(id,'Delivered');assert.equal(stored.waitMs,300000);
+  for(const invalid of [{title:''},{priority:'Bad'},{status:'Paid'}])assert.throws(()=>workshopRecord('queue',{...data,...invalid}));
+});
+
+test('engineer queue orders active vehicles and keeps delivered records in history',async()=>{
+  const nodes={},node=k=>nodes[k]??={};
+  const entry=(id,title,priority,status,arrived)=>({id,kind:'queue',data:{vehicle:'v'+id,title,priority,status,arrived,date:'2026-12-31',time:'08:00',waitMs:120000,changed:Date.now()}});
+  const jobs=[entry('1','Normal job','Normal','Waiting',1),entry('2','Done job','Urgent','Delivered',2),entry('3','Later job','High','Waiting',4),entry('4','Earlier job','High','Completed',3)];
+  const rows=[...jobs,...jobs.map(({id})=>({id:'v'+id,kind:'vehicle',data:{...vehicle,plate:id+' HKS'}}))];
+  const c={window:{},document:{body:{dataset:{role:'workshop_engineer'}},documentElement:{lang:'en'}},page:'Workshop CMMS',MutationObserver:class{observe(){}},$:node,esc:String,crmRequest:async()=>({rows})};
+  vm.runInNewContext(fs.readFileSync('dist/workshop.js','utf8'),c);
+  const ui=c.window.workshopUI;await ui.load();
+  const view=tab=>ui.restore({...ui.snapshot(),tab});
+  view('queue');
+  assert.match(node('ws-list').innerHTML,/Earlier job.*0h 2m.*Later job.*Normal job/s);
+  assert.doesNotMatch(node('ws-list').innerHTML,/Done job/);
+  node('ws-status').onchange({target:{value:'Delivered'}});
+  assert.match(node('ws-list').innerHTML,/Done job/);
+  ui.restore({...ui.snapshot(),tab:'history',stateFilter:''});
+  assert.match(node('ws-list').innerHTML,/Done job/);
+  c.document.documentElement.lang='ar';view('queue');assert.match(node('workshop').innerHTML,/إضافة إلى قائمة الانتظار/);
+});

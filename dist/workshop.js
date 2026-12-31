@@ -3,9 +3,9 @@ window.workshopUI=(()=>{
   const t=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
   const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date());
   const money=n=>'SAR '+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const labels=()=>({vehicle:t('Vehicles','المركبات'),history:t('History','السجل'),due:t('Due & overdue','التنبيهات'),inspection:t('Inspections','الفحوصات'),document:t('Documents','الوثائق'),service:t('Work orders','أوامر الصيانة'),invoice:t('Invoices','الفواتير')});
-  const statusText=s=>t(s,({Active:'نشطة','In workshop':'بالورشة',Retired:'خارج الخدمة',Scheduled:'مجدول',Passed:'ناجح',Failed:'راسب',Cancelled:'ملغى',Valid:'ساري',Replaced:'مستبدل','In progress':'قيد التنفيذ',Completed:'مكتمل',Paid:'مدفوع',Unpaid:'غير مدفوع'})[s]||s);
-  const states={vehicle:['Active','In workshop','Retired'],inspection:['Scheduled','Passed','Failed','Cancelled'],document:['Valid','Replaced','Cancelled'],service:['Scheduled','In progress','Completed','Cancelled'],invoice:['Unpaid','Paid','Cancelled']};
+  const labels=()=>({vehicle:t('Vehicles','المركبات'),queue:t('Vehicle Waiting List','قائمة انتظار المركبات'),history:t('History','السجل'),due:t('Due & overdue','التنبيهات'),inspection:t('Inspections','الفحوصات'),document:t('Documents','الوثائق'),service:t('Work orders','أوامر الصيانة'),invoice:t('Invoices','الفواتير')});
+  const statusText=s=>t(s,({Waiting:'بانتظار الصيانة','Waiting for parts':'بانتظار القطع',Delivered:'تم التسليم',Normal:'عادية',High:'عالية',Urgent:'عاجلة',Active:'نشطة','In workshop':'بالورشة',Retired:'خارج الخدمة',Scheduled:'مجدول',Passed:'ناجح',Failed:'راسب',Cancelled:'ملغى',Valid:'ساري',Replaced:'مستبدل','In progress':'قيد التنفيذ',Completed:'مكتمل',Paid:'مدفوع',Unpaid:'غير مدفوع'})[s]||s);
+  const states={queue:['Waiting','In progress','Waiting for parts','Completed','Delivered','Cancelled'],vehicle:['Active','In workshop','Retired'],inspection:['Scheduled','Passed','Failed','Cancelled'],document:['Valid','Replaced','Cancelled'],service:['Scheduled','In progress','Completed','Cancelled'],invoice:['Unpaid','Paid','Cancelled']};
   let stateFilter='',records=[],vehicles=[],byId=new Map(),tab='vehicle',vehicle='',month='',search='',generation=0;
   const allowed=()=>page==='Workshop CMMS'&&['admin','workshop_engineer'].includes(document.body.dataset.role);
   function clear(){
@@ -60,7 +60,7 @@ window.workshopUI=(()=>{
     if(!allowed())return;
     if(!entered){entered=true;tab='dashboard'}
     const names=namesOfViews(),nav=$('nav');
-    const icons={dashboard:'dashboard',vehicle:'inventory',history:'clock',due:'low',inspection:'reports',document:'reports',service:'out',invoice:'in',reports:'reports'};
+    const icons={queue:'clock',dashboard:'dashboard',vehicle:'inventory',history:'clock',due:'low',inspection:'reports',document:'reports',service:'out',invoice:'in',reports:'reports'};
     nav.innerHTML=Object.entries(names).map(([id,name])=>
       `<button type="button" data-view="${id}" class="${id===tab?'active':''}" ${id===tab?'aria-current="page"':''}><i>${uiIcons[icons[id]]}</i>${name}</button>`).join('')+
       (document.body.dataset.role==='admin'?`<button class="workspace-switch" type="button" data-view="crm"><i>⇄</i>${t('Switch to CRM','الانتقال إلى المستودع')}</button>`:'');
@@ -76,11 +76,51 @@ window.workshopUI=(()=>{
     $('headerpage').textContent='CMMS · '+names[tab];
     $('title').textContent=names[tab];
   }
+  const priorities=['Urgent','High','Normal'];
+  const inQueue=r=>r.kind==='queue'&&!['Delivered','Cancelled'].includes(r.status);
+  function elapsed(r,now=Date.now()){
+    const running=['Waiting','Waiting for parts'].includes(r.status);
+    const mins=Math.floor((r.waitMs+(running?Math.max(0,now-r.changed):0))/60000);
+    return Math.floor(mins/60)+t('h ',' س ')+(mins%60)+t('m',' د');
+  }
+  window.setInterval?.(()=>{
+    if(!allowed()||document.hidden||tab!=='queue')return;
+    for(const node of root.querySelectorAll('[data-wait]')){
+      const r=byId.get(node.dataset.wait);
+      if(r)node.textContent=elapsed(r);
+    }
+  },15000);
+  function queueList(rows){
+    rows.sort((a,b)=>Number(inQueue(b))-Number(inQueue(a))||
+      priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||a.arrived-b.arrived);
+    const details=(label,value)=>`<div><small>${label}</small><b>${value}</b></div>`;
+    const cards=rows.map((r,i)=>{
+      const car=byId.get(r.vehicle);
+      return `<article class="ws-ticket" data-stage="${states.queue.indexOf(r.status)}">
+        <div class="ws-ticket-head"><span>#${i+1}</span>${button('car',car.plate,car.id,'ws-plate')}<strong>${esc(car.model)}</strong>
+        <span class="ws-tag ${r.priority==='Urgent'?'late':r.priority==='High'?'soon':''}">${statusText(r.priority)}</span>
+        <span class="ws-tag ws-stage">${statusText(r.status)}</span></div>
+        <p>${esc(r.title)}</p>
+        <div class="ws-ticket-info">
+          ${details(t('Arrival · Riyadh','الوصول · الرياض'),'<bdi dir="ltr">'+esc(r.date+' '+r.time)+'</bdi>')}
+          ${details(t('Driver','السائق'),esc(r.driver||'—'))}
+          ${details(t('Mechanic','الميكانيكي'),esc(r.technician||t('Unassigned','غير معين')))}
+          ${details(t('Total wait','إجمالي الانتظار'),'<span data-wait="'+r.id+'">'+elapsed(r)+'</span>')}
+          ${button('edit',t('Edit / Update status','تعديل / تحديث الحالة'),r.id)}
+        </div>
+        ${r.notes?'<p>'+esc(r.notes)+'</p>':''}
+        ${r.ext?`<a href="/api/crm?action=workshop&amp;file=${r.id}" download>${t('File','ملف')} ↓</a>`:''}
+      </article>`;
+    });
+    return `<p>${rows.length} · ${t('Urgent first, then earliest arrival within each priority. Wait includes parts delays.','العاجل أولاً ثم الأسبق وصولاً ضمن كل أولوية. يشمل الانتظار تأخير القطع.')}</p>`+
+      (cards.join('')||`<p>${vehicles.length?t('No matching vehicles.','لا توجد مركبات مطابقة.'):t('Add a vehicle first.','أضف مركبة أولاً.')}</p>`);
+  }
   function dashboard(due,open){
     const list=(title,rows,view)=>`<section class="panel"><div class="ws-top"><h3>${title}</h3>${button('tab',t('View all','عرض الكل'),view)}</div>
       ${rows.slice(0,6).map(r=>`<button class="ws-job" data-act="edit" data-id="${r.id}"><span><b>${esc(byId.get(r.vehicle)?.plate)}</b> · ${esc(r.title)}</span><small>${esc(r.kmDue?r.nextKm+' km':r.due||r.date)} ${r.time&&(!r.due||r.due===r.date)?esc(r.time):''}</small></button>`).join('')||`<p>${t('No pending records','لا توجد سجلات معلقة')}</p>`}</section>`;
     return `<div class="ws-top"><b>${vehicles.filter(selected).length} · ${labels().vehicle}</b>
       ${vehicles.length?button('add',t('+ Inspection','+ فحص'),'inspection')+button('add',t('+ Work order','+ أمر صيانة'),'service')+button('add',t('+ Invoice','+ فاتورة'),'invoice'):''}</div>
+      <button class="ws-queue-link" data-act="tab" data-id="queue"><strong>${labels().queue}</strong><span>${records.filter(r=>inQueue(r)&&selected(r)).length} · ${t('Active','نشطة')} ›</span></button>
       <div class="ws-duo">${list(labels().due,due,'due')}${list(t('Open work orders','أوامر الصيانة المفتوحة'),open.sort((a,b)=>a.date.localeCompare(b.date)),'open')}</div>`;
   }
   function reports(invoices){
@@ -116,9 +156,9 @@ window.workshopUI=(()=>{
       ${tab==='dashboard'?dashboard(due,open):tab==='reports'?reports(invoices):`<section class="panel">
       <div class="ws-top"><input id="ws-search" type="search" placeholder="${t('Search this list…','بحث في القائمة…')}" value="${esc(search)}">
       ${!['due','vehicle'].includes(tab)?`<input aria-label="${t('Month','الشهر')}" type="month" id="ws-month" value="${month}">`:''}
-      ${states[tab]?`<select id="ws-status" aria-label="${t('Status','الحالة')}">${options([['',t('All statuses','كل الحالات')],...(tab==='service'?[['open',t('Open work orders','أوامر الصيانة المفتوحة')]]:[]),...states[tab].map(v=>[v,statusText(v)])],stateFilter)}</select>`:''}
+      ${states[tab]?`<select id="ws-status" aria-label="${t('Status','الحالة')}">${options([...(tab==='queue'?[['',t('Active queue','القائمة النشطة')],['all',t('All statuses','كل الحالات')]]:[['',t('All statuses','كل الحالات')]]),...(tab==='service'?[['open',t('Open work orders','أوامر الصيانة المفتوحة')]]:[]),...states[tab].map(v=>[v,statusText(v)])],stateFilter)}</select>`:''}
       ${button('reset',t('Reset filters','مسح الفلاتر'))}
-      ${vehicles.length&&!['due','vehicle','history'].includes(tab)?button('add',({inspection:t('+ Inspection','+ فحص'),document:t('+ Document','+ وثيقة'),service:t('+ Work order','+ أمر صيانة'),invoice:t('+ Invoice','+ فاتورة')})[tab],tab,'primary'):''}</div>
+      ${vehicles.length&&!['due','vehicle','history'].includes(tab)?button('add',({queue:t('+ Add to waiting list','+ إضافة إلى قائمة الانتظار'),inspection:t('+ Inspection','+ فحص'),document:t('+ Document','+ وثيقة'),service:t('+ Work order','+ أمر صيانة'),invoice:t('+ Invoice','+ فاتورة')})[tab],tab,'primary'):''}</div>
       <div id="ws-list"></div></section>`}`;
     $('ws-car').onchange=e=>{vehicle=e.target.value;search='';draw()};
     if(tab==='dashboard')return;
@@ -129,8 +169,10 @@ window.workshopUI=(()=>{
     function list(){
       const q=search.trim().toLowerCase();
       let rows=tab==='due'?due:tab==='vehicle'?vehicles.filter(selected):records.filter(r=>(tab==='history'?r.kind!=='vehicle':r.kind===tab)&&selected(r)&&inMonth(r)).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
-      if(stateFilter)rows=rows.filter(r=>stateFilter==='open'?['Scheduled','In progress'].includes(r.status):r.status===stateFilter);
-      rows=rows.filter(r=>!q||plateSearch(byId.get(r.vehicle)||r,q)||[r.plate,r.model,r.vin,r.driver,r.title,r.vendor,r.invoice,r.reference,r.notes,r.technician,statusText(r.status),byId.get(r.vehicle)?.plate].join(' ').toLowerCase().includes(q));
+      if(tab==='queue'&&!stateFilter)rows=rows.filter(inQueue);
+      if(stateFilter&&stateFilter!=='all')rows=rows.filter(r=>stateFilter==='open'?['Scheduled','In progress'].includes(r.status):r.status===stateFilter);
+      rows=rows.filter(r=>!q||plateSearch(byId.get(r.vehicle)||r,q)||[r.plate,r.model,r.vin,r.driver,r.title,r.vendor,r.invoice,r.reference,r.notes,r.technician,r.priority,byId.get(r.vehicle)?.model,statusText(r.status),byId.get(r.vehicle)?.plate].join(' ').toLowerCase().includes(q));
+      if(tab==='queue'){$('ws-list').innerHTML=queueList(rows);return}
       const cols=tab==='vehicle'?[t('Plate / model','اللوحة والموديل'),t('Driver / VIN','السائق ورقم الهيكل'),t('Odometer','العداد'),t('Status','الحالة'),t('Invoiced','الفواتير')]:
         [t('Vehicle','المركبة'),names[tab],tab==='document'?t('Expiry','الانتهاء'):t('Date / time','التاريخ والوقت'),t('Status','الحالة'),tab==='invoice'?t('Total','الإجمالي'):t('Details','التفاصيل')];
       const lines=rows.map(r=>{
@@ -217,6 +259,15 @@ window.workshopUI=(()=>{
     const input=[];
     if(kind==='vehicle'){
       input.push(field('model',t('Make / model / year','الماركة والموديل والسنة'),'text',true),field('vin',t('VIN / chassis','رقم الهيكل')),field('driver',t('Driver','السائق')),field('km',t('Current odometer (km)','العداد الحالي (كم)'),'number',false,'','min="0"'));
+    }else if(kind==='queue'){
+      const available=fleet().filter(([id])=>r.id?id===r.vehicle:!records.some(j=>inQueue(j)&&j.vehicle===id));
+      if(!available.length){toast(t('All vehicles are already in the queue.','جميع المركبات في القائمة بالفعل.'));return}
+      const car=available.some(([id])=>id===initial)?initial:available[0][0];
+      input.push(select('vehicle',labels().vehicle,available,car),
+        field('driver',t('Driver','السائق'),'text',false,byId.get(car)?.driver||''),
+        field('title',t('Complaint','الشكوى'),'text',true,'','maxlength="500"'),
+        select('priority',t('Priority','الأولوية'),priorities.map(k=>[k,statusText(k)]),r.priority||'Normal'),
+        field('technician',t('Assigned mechanic','الميكانيكي المسؤول')));
     }else{
       input.push(select('vehicle',labels().vehicle,fleet(),initial));
       if(kind!=='invoice')input.push(field('title',kind==='document'?t('Document type (insurance, registration…)','نوع الوثيقة (تأمين، استمارة…)'):kind==='inspection'?t('Inspection type','نوع الفحص'):t('Maintenance task','مهمة الصيانة'),'text',true));
@@ -231,12 +282,13 @@ window.workshopUI=(()=>{
         if(kind==='service')input.push(field('km',t('Service odometer (km)','العداد عند الصيانة'),'number',false,'','min="0"'),field('nextKm',t('Next service at (km)','العداد للصيانة القادمة'),'number',false,'','min="1"'));
       }
     }
-    input.push(select('status',t('Status','الحالة'),states[kind].map(s=>[s,statusText(s)]),r.status||states[kind][0]));
+    input.push(select('status',t('Status','الحالة'),(kind==='queue'&&!r.id?['Waiting']:states[kind]).map(s=>[s,statusText(s)]),r.status||states[kind][0]));
     dialog.innerHTML=`<form><h2>${labels()[kind]}</h2>${kind==='vehicle'?plateEditor(r):''}<div class="ws-fields">${input.join('')}</div>
       <label>${t('Notes','ملاحظات')}<textarea name="notes" maxlength="1200">${esc(r.notes||'')}</textarea></label>
       <label>${r.ext?t('Replace file','استبدال الملف'):t('Attach file','إرفاق ملف')} · PDF / JPG / PNG · 2 MB<input type="file" accept="application/pdf,image/jpeg,image/png"></label>
       <p role="alert"></p><div class="actions"><button type="button">${t('Cancel','إلغاء')}</button><button class="primary" type="submit">${t('Save','حفظ')}</button></div></form>`;
     const form=dialog.querySelector('form'),el=k=>form.elements.namedItem(k);
+    if(kind==='queue'&&!r.id)el('vehicle').onchange=()=>{el('driver').value=byId.get(el('vehicle').value)?.driver||''};
     const readPlate=kind==='vehicle'?bindPlate(form):null;
     if(r.id&&el('vehicle'))el('vehicle').disabled=true;
     if(kind==='invoice'){
@@ -264,6 +316,7 @@ window.workshopUI=(()=>{
         await crmRequest('workshop',{method:'POST',body:JSON.stringify({kind,data,id:r.id,version:r.version,file})});
         dialog.close();search=month=stateFilter='';
         if(vehicle&&data.vehicle)vehicle=data.vehicle;
+        if(kind==='queue'&&tab==='queue'&&!inQueue({...data,kind}))toast(t('Removed from active queue. Saved in History.','تم الحفظ في السجل وإزالة المركبة من القائمة النشطة.'));
         records=[];await load();
       }catch(err){form.querySelector('[role=alert]').textContent=err.message}
       finally{save.disabled=cancel.disabled=false}
