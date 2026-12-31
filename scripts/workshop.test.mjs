@@ -158,3 +158,19 @@ test('engineer queue orders active vehicles and keeps delivered records in histo
   assert.match(node('ws-list').innerHTML,/Done job/);
   c.document.documentElement.lang='ar';view('queue');assert.match(node('workshop').innerHTML,/إضافة إلى قائمة الانتظار/);
 });
+
+test('Arabic queue offers exactly three new priorities and keeps existing values on unrelated edits',()=>{
+  const c={window:{},document:{documentElement:{lang:'ar'}},MutationObserver:class{observe(){}},$:()=>({}),esc:String};
+  const src=fs.readFileSync('dist/workshop.js','utf8').replace('return {load,clear,navigate,snapshot,restore};','return {priorityField};');
+  vm.runInNewContext(src,c);
+  const field=c.window.workshopUI.priorityField;
+  assert.deepEqual([...field().matchAll(/<option [^>]*>([^<]+)/g)].map(m=>m[1]),['عاجلة','غير عاجلة','صيانة دورية']);
+  assert.match(field(),/value="Non-urgent" selected/);
+  for(const priority of ['Urgent','Non-urgent','Periodic maintenance','High','Normal']){
+    const saved=workshopRecord('queue',{vehicle:'v',title:'Test',status:'Waiting',priority});
+    assert.equal(saved.priority,priority);
+    const html=field(saved.priority);
+    assert.equal((html.match(/<option value=/g)||[]).length,3);
+    assert.match(html,new RegExp('<option (?=[^>]*selected)[^>]*value="'+priority+'"'));
+  }
+});
