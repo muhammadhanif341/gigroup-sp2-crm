@@ -63,7 +63,8 @@ window.workshopUI=(()=>{
   const statusText=s=>t(s,({Waiting:'بانتظار الصيانة','Waiting for parts':'بانتظار القطع',Delivered:'تم التسليم',Normal:'عادية',High:'عالية',Urgent:'عاجلة','Non-urgent':'غير عاجلة','Periodic maintenance':'صيانة دورية',Active:'نشطة','In workshop':'بالورشة',Retired:'خارج الخدمة',Scheduled:'مجدول',Passed:'ناجح',Failed:'راسب',Cancelled:'ملغى',Valid:'ساري',Replaced:'مستبدل','In progress':'قيد التنفيذ',Completed:'مكتمل',Paid:'مدفوع',Unpaid:'غير مدفوع'})[s]||s);
   const states={queue:['Waiting','In progress','Waiting for parts','Completed','Delivered','Cancelled'],vehicle:['Active','In workshop','Retired'],inspection:['Scheduled','Passed','Failed','Cancelled'],document:['Valid','Replaced','Cancelled'],service:['Scheduled','In progress','Completed','Cancelled'],invoice:['Unpaid','Paid','Cancelled']};
   let stateFilter='',records=[],vehicles=[],byId=new Map(),tab='vehicle',vehicle='',month='',search='',generation=0;
-  const allowed=()=>page==='Workshop CMMS'&&['admin','workshop_engineer'].includes(document.body.dataset.role);
+  const canWrite=()=>['admin','workshop_engineer'].includes(document.body?.dataset?.role);
+  const allowed=()=>page==='Workshop CMMS'&&(canWrite()||document.body.dataset.role==='viewer');
   function clear(){
     entered=false;generation++;records=[];vehicles=[];byId.clear();vehicle=month=search=stateFilter='';tab='vehicle';
     root.innerHTML='';if(dialog.open)dialog.close();dialog.innerHTML='';
@@ -82,7 +83,13 @@ window.workshopUI=(()=>{
       draw();
     }catch(e){if(id===generation&&allowed())root.innerHTML='<p>'+esc(e.message)+'</p>'+button('load',t('Retry','إعادة المحاولة'))}
   }
-  const button=(act,text,arg='',cls='')=>`<button type="button" data-act="${act}" data-id="${esc(arg)}" class="${cls}">${esc(text)}</button>`;
+  const button=(act,text,arg='',cls='')=>{
+    if(!canWrite()){
+      if(act==='add')return '';
+      if(act==='edit'){act='view';text=t('View','عرض')}
+    }
+    return `<button type="button" data-act="${act}" data-id="${esc(arg)}" class="${cls}">${esc(text)}</button>`;
+  };
   const options=(arr,value)=>arr.map(([key,label])=>`<option value="${esc(key)}" ${key===value?'selected':''}>${esc(label)}</option>`).join('');
   const vehicleDetails=v=>[[v.make,v.model,v.year].filter(Boolean).join(' '),v.color].filter(Boolean).join(' · ');
   const fleet=()=>vehicles.map(v=>[v.id,[v.plate,vehicleDetails(v)].filter(Boolean).join(' · ')]);
@@ -120,7 +127,7 @@ window.workshopUI=(()=>{
     const icons={queue:'clock',dashboard:'dashboard',vehicle:'inventory',history:'clock',due:'low',inspection:'reports',document:'reports',service:'out',invoice:'in',reports:'reports'};
     nav.innerHTML=Object.entries(names).map(([id,name])=>
       `<button type="button" data-view="${id}" class="${id===tab?'active':''}" ${id===tab?'aria-current="page"':''}><i>${uiIcons[icons[id]]}</i>${name}</button>`).join('')+
-      (document.body.dataset.role==='admin'?`<button class="workspace-switch" type="button" data-view="crm"><i>⇄</i>${t('Switch to CRM','الانتقال إلى المستودع')}</button>`:'');
+      (['admin','viewer'].includes(document.body.dataset.role)?`<button class="workspace-switch" type="button" data-view="crm"><i>⇄</i>${t('Switch to CRM','الانتقال إلى المستودع')}</button>`:'');
     nav.onclick=e=>{
       const view=e.target.closest('[data-view]')?.dataset.view;
       if(!view||!allowed())return;
@@ -222,9 +229,9 @@ window.workshopUI=(()=>{
   }
   function dashboard(due,open){
     const list=(title,rows,view)=>`<section class="panel"><div class="ws-top"><h3>${title}</h3>${button('tab',t('View all','عرض الكل'),view)}</div>
-      ${rows.slice(0,6).map(r=>`<button class="ws-job" data-act="edit" data-id="${r.id}"><span><b>${esc(byId.get(r.vehicle)?.plate)}</b> · ${esc(r.title)}</span><small>${esc(r.kmDue?r.nextKm+' km':r.due||r.date)} ${r.time&&(!r.due||r.due===r.date)?esc(r.time):''}</small></button>`).join('')||`<p>${t('No pending records','لا توجد سجلات معلقة')}</p>`}</section>`;
-    return `<div class="ws-top"><b>${vehicle?t('Quick actions','إجراءات سريعة'):vehicles.length+' · '+labels().vehicle}</b>
-      ${vehicles.length?button('add',t('+ Inspection','+ فحص'),'inspection')+button('add',t('+ Work order','+ أمر صيانة'),'service')+button('add',t('+ Invoice','+ فاتورة'),'invoice'):''}</div>
+      ${rows.slice(0,6).map(r=>`<button class="ws-job" data-act="${canWrite()?'edit':'view'}" data-id="${r.id}"><span><b>${esc(byId.get(r.vehicle)?.plate)}</b> · ${esc(r.title)}</span><small>${esc(r.kmDue?r.nextKm+' km':r.due||r.date)} ${r.time&&(!r.due||r.due===r.date)?esc(r.time):''}</small></button>`).join('')||`<p>${t('No pending records','لا توجد سجلات معلقة')}</p>`}</section>`;
+    return `<div class="ws-top"><b>${vehicle?(canWrite()?t('Quick actions','إجراءات سريعة'):''):vehicles.length+' · '+labels().vehicle}</b>
+      ${vehicles.length&&canWrite()?button('add',t('+ Inspection','+ فحص'),'inspection')+button('add',t('+ Work order','+ أمر صيانة'),'service')+button('add',t('+ Invoice','+ فاتورة'),'invoice'):''}</div>
       <button class="ws-queue-link" data-act="tab" data-id="queue"><strong>${labels().queue}</strong><span>${records.filter(r=>inQueue(r)&&selected(r)).length} · ${t('Active','نشطة')} ›</span></button>
       <div class="ws-duo">${list(labels().due,due,'due')}${list(t('Open work orders','أوامر الصيانة المفتوحة'),open.sort((a,b)=>a.date.localeCompare(b.date)),'open')}</div>`;
   }
@@ -258,7 +265,7 @@ window.workshopUI=(()=>{
     const cards=[['due',t('Overdue / due in 30 days','متأخر أو خلال ٣٠ يوماً'),due.length],['open',t('Open work orders','أوامر الصيانة المفتوحة'),open.length],['invoice',t('Invoiced','إجمالي الفواتير'),sum(invoices)],['unpaid',t('Unpaid','غير مدفوع'),sum(invoices.filter(i=>i.status==='Unpaid'))]];
     const name=vehicle?byId.get(vehicle):null;
     root.innerHTML=`<div class="ws-top"><select id="ws-car" aria-label="${names.vehicle}">${options([['',t('All vehicles','كل المركبات')],...fleet()],vehicle)}</select>
-      ${button('load',t('Refresh','تحديث'))}${button('add',t('+ Add vehicle','+ إضافة مركبة'),'vehicle','primary')}</div>
+      ${canWrite()?'':'<span class="ws-tag">'+t('Read only','للقراءة فقط')+'</span>'}${button('load',t('Refresh','تحديث'))}${button('add',t('+ Add vehicle','+ إضافة مركبة'),'vehicle','primary')}</div>
       ${name&&tab==='dashboard'?vehicleOverview(name):name?`<div class="ws-profile"><strong>${esc([name.plate,vehicleDetails(name)].filter(Boolean).join(' · '))}</strong><span>${odometer(name.km)} · ${esc(person(name,'driver')||'—')} · ${statusText(name.status)}</span>${button('edit',t('Edit vehicle','تعديل المركبة'),name.id)}</div>`:''}
       <div class="ws-metrics">${cards.map(([key,title,n])=>`<button data-act="tab" data-id="${key}"><span>${title}</span><strong>${n}</strong></button>`).join('')}</div>
       ${tab==='dashboard'?dashboard(due,open):tab==='reports'?reports(invoices):`<section class="panel">
@@ -391,6 +398,7 @@ window.workshopUI=(()=>{
     return ()=>box.disabled?old.querySelector('input').value:num.value+' '+selectors.map(s=>s.value).join('');
   }
   function edit(kind,r={}){
+    if(!canWrite()&&!r.id)return;
     const initial=r.vehicle||vehicle||vehicles[0]?.id;
     const field=(key,title,type='text',required=false,def='',extra='')=>`<label>${title}${required?' *':''}<input name="${key}" type="${type}" value="${esc(r[key]??def)}" ${required?'required':''} ${extra}></label>`;
     const select=(key,title,arr,v)=>`<label>${title}<select name="${key}">${options(arr,v)}</select></label>`;
@@ -446,9 +454,19 @@ window.workshopUI=(()=>{
     }
     const save=form.querySelector('[type=submit]'),cancel=form.querySelector('button');
     cancel.onclick=()=>dialog.close();
+    if(!canWrite()){
+      form.querySelector('[type=file]').closest('label').remove();
+      save.remove();
+      cancel.textContent=t('Close','إغلاق');
+      form.querySelectorAll('input,select,textarea').forEach(control=>control.disabled=true);
+      form.onsubmit=e=>e.preventDefault();
+      dialog.oncancel=null;
+      dialog.showModal();
+      return;
+    }
     dialog.oncancel=e=>{if(save.disabled)e.preventDefault()};
     form.onsubmit=async e=>{
-      e.preventDefault();if(save.disabled||!allowed())return;
+      e.preventDefault();if(save.disabled||!allowed()||!canWrite())return;
       save.disabled=cancel.disabled=true;
       try{
         const data=Object.fromEntries(new FormData(form));
@@ -478,6 +496,8 @@ window.workshopUI=(()=>{
     const b=e.target.closest('[data-act]');if(!b||!allowed())return;
     const {act,id}=b.dataset;
     if(act==='load')return load();
+    if(!canWrite()&&(act==='edit'||act==='add'))return;
+    if(act==='view'&&!canWrite()&&byId.has(id))return edit(byId.get(id).kind,byId.get(id));
     if(act==='add')return edit(id);
     if(act==='car'){
       if(b.tagName==='TR'&&e.target.closest('a'))return;

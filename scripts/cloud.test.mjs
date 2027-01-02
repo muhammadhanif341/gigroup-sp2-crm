@@ -59,3 +59,16 @@ test('store users cannot switch into workshop',async()=>{
   assert.equal(vm.runInContext('page',c),'Dashboard');
   assert.doesNotMatch(nodes.get('nav').innerHTML,/CMMS/);
 });
+
+test('General Department can choose and switch workspaces without write controls',async()=>{
+  const {c,nodes}=await client('viewer');
+  assert.match(nodes.get('cloudgate').innerHTML,/Choose your workspace/);
+  vm.runInContext("selectWorkspace('CMMS')",c);await flush();
+  assert.equal(vm.runInContext('page',c),'Workshop CMMS');
+  assert.match(nodes.get('nav').innerHTML,/Switch to CRM/);
+  assert.match(nodes.get('workshop').innerHTML,/Read only/);
+  assert.doesNotMatch(nodes.get('workshop').innerHTML,/data-act="(add|edit)"|Add vehicle/);
+  vm.runInContext("selectWorkspace('CRM')",c);
+  assert.match(nodes.get('nav').innerHTML,/Switch to CMMS/);
+  await assert.rejects(vm.runInContext('cloudSave(db)',c),/read-only/);
+});

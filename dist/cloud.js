@@ -106,7 +106,7 @@ function crmShowLogin(setup=false){
 }
 let choosingWorkspace=false;
 function selectWorkspace(system){
-  if(!crmReady||crmUser?.role!=='admin'||!['CRM','CMMS'].includes(system))return;
+  if(!crmReady||!['admin','viewer'].includes(crmUser?.role)||!['CRM','CMMS'].includes(system))return;
   const fromChoice=choosingWorkspace;
   if(fromChoice)window.mobileBack?.remember();
   choosingWorkspace=false;
@@ -121,7 +121,7 @@ function startWorkspace(){
   showWorkspaceChoice();
 }
 function showWorkspaceChoice(){
-  if(crmUser.role!=='admin')return;
+  if(!['admin','viewer'].includes(crmUser.role))return;
   choosingWorkspace=true;
   crmPanel('Choose your workspace',`<div class="workspace-choice">
     <button type="button" onclick="selectWorkspace('CRM')">${uiIcons.inventory}<strong>CRM</strong><span>Store &amp; inventory</span></button>

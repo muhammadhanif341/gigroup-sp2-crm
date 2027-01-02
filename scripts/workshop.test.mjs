@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const vehicle={plate:'ABC 100',make:'Toyota',model:'Hilux',color:'White',year:'2020',status:'Active',km:'12000'};
 const invoice={vehicle:'v',date:'2026-12-01',vendor:'Example',invoice:'123',parts:'11.99',labor:'10.1',tax:'3.31',other:'0',status:'Paid'};
 test('workshop protects records and attachment downloads before DB access',async()=>{
-  for(const role of ['viewer','manager','storekeeper','applicant','purchaser'])
+  for(const role of ['manager','storekeeper','applicant','purchaser'])
     for(const method of ['GET','POST'])await assert.rejects(workshop(null,{role},method,{},'abc'),{status:403});
 });
 test('vehicle odometer may be blank but preserves explicit zero',()=>{
@@ -288,4 +288,29 @@ test('vehicle selector opens a scoped dashboard with protected photo and separat
   ui.restore(trail.pop());assert.equal(ui.snapshot().vehicle,'a');
   ui.restore(trail.pop());assert.equal(ui.snapshot().tab,'vehicle');
   assert.equal(ui.snapshot().vehicle,'');
+});
+
+test('General Department can read CMMS records and files but cannot write',async()=>{
+  const viewer={role:'viewer'},pool={query:async sql=>({rows:sql.includes('SELECT ext')?[{ext:'jpg',attachment:'test'}]:[{id:'v',kind:'vehicle',data:vehicle}]})};
+  assert.equal((await workshop(pool,viewer,'GET')).rows[0].id,'v');
+  assert.equal((await workshop(pool,viewer,'GET',{},'v')).ext,'jpg');
+  for(const method of ['POST','PATCH','PUT','DELETE'])await assert.rejects(workshop(null,viewer,method,{kind:'vehicle',data:vehicle}),{status:403});
+});
+
+test('viewer can inspect vehicle costs and photos without any edit buttons',async()=>{
+  const nodes={},node=k=>nodes[k]??={};
+  const rows=[{id:'v',kind:'vehicle',data:vehicle,ext:'png'},{id:'i',kind:'invoice',data:workshopRecord('invoice',invoice)}];
+  const c={window:{},document:{body:{dataset:{role:'viewer'}},documentElement:{lang:'en'}},page:'Workshop CMMS',MutationObserver:class{observe(){}},$:node,esc:String,crmRequest:async()=>({rows})};
+  vm.runInNewContext(fs.readFileSync('dist/workshop.js','utf8'),c);
+  const ui=c.window.workshopUI;await ui.load();
+  assert.match(node('ws-list').innerHTML,/data-act="view"/);
+  node('ws-car').onchange({target:{value:'v'}});
+  assert.match(node('workshop').innerHTML,/preview=1/);
+  assert.match(node('workshop').innerHTML,/SAR 25.40/);
+  for(const tab of ['dashboard','vehicle','queue','invoice','inspection','document','service','history','reports']){
+    ui.restore({...ui.snapshot(),tab});
+    assert.doesNotMatch(node('workshop').innerHTML+node('ws-list').innerHTML,/data-act="(add|edit)"/);
+  }
+  for(const act of ['add','edit'])node('workshop').onclick({target:{closest:()=>({dataset:{act,id:'v'}})}});
+  assert.equal(node('workshop-dialog').innerHTML,undefined);
 });

@@ -362,16 +362,16 @@ function movementChartMarkup(transactions,now=new Date()){
 function go(p){
  const role=document.body?.dataset?.role;
  if(role==='workshop_engineer')p='Workshop CMMS';
- if(p==='Workshop CMMS'&&!['admin','workshop_engineer'].includes(role))return;
+ if(p==='Workshop CMMS'&&!['admin','workshop_engineer','viewer'].includes(role))return;
  if(['applicant','purchaser'].includes(role))p='Purchase Requests';
  if(page!==p)window.mobileBack?.remember();
  if(page==='Workshop CMMS'&&p!==page)window.workshopUI?.clear();
  closeMobileNavigation();page=p;$('search').value='';$('categoryfilter').value='';$('filter').value='all';$('entrystate').value='active';$('sapstatusfilter').value='all';$('applicantfilter').value='all';render()}function render(){ window.renderDepartmentExpense?.(); $('headerpage').textContent=page;const role=document.body?.dataset?.role;
-const inWorkshop=page==='Workshop CMMS'&&['admin','workshop_engineer'].includes(role);
+const inWorkshop=page==='Workshop CMMS'&&['admin','workshop_engineer','viewer'].includes(role);
 if(document.body?.dataset)document.body.dataset.workspace=inWorkshop?'cmms':'crm';
 $('deskname').textContent=inWorkshop?'GIGROUP WORKSHOP':'GIGROUP STORE DESK';
 $('nav').innerHTML=inWorkshop?'':pages.map((p,i)=>['applicant','purchaser'].includes(role)&&p!=='Purchase Requests'?'':`<button class="${page===p?'active':''}" onclick="go('${p}')"><i>${uiIcons[icons[i]]}</i>${p}</button>`).join('')+
- (role==='admin'?`<button class="workspace-switch" onclick="selectWorkspace('CMMS')"><i>⇄</i>Switch to CMMS</button>`:'');
+ (['admin','viewer'].includes(role)?`<button class="workspace-switch" onclick="selectWorkspace('CMMS')"><i>⇄</i>Switch to CMMS</button>`:'');
 $('pr-store-button').classList.toggle('hidden',page!=='Stock Out'||role!=='storekeeper');
 $('workshop').classList.toggle('hidden',!inWorkshop);
 if(inWorkshop){

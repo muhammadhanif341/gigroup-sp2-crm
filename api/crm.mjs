@@ -57,7 +57,7 @@ export default async function handler(req,res) {
     res.setHeader('X-CRM-Role',user.role);
     const workshopOnly=workshopAccess(user,action,req.method,url.searchParams.get('startup'));
     if(workshopOnly)return json(res,200,workshopOnly);
-    if(user.role==='viewer' && (req.method!=='GET' || !['me','state','item-photo','purchase-requests'].includes(action))){
+    if(user.role==='viewer' && (req.method!=='GET' || !['me','state','item-photo','purchase-requests','workshop'].includes(action))){
       error('General Department has read-only access.',403);
     }
     if(action==='workshop'){
